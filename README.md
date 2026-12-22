@@ -8,7 +8,7 @@ A crisp, practical family recipe repository built with Next.js (App Router), Typ
 - **Three Ways to Add Recipes:**
   - **Manual Form:** Fast text-per-line ingredients (supporting `## Section` headers), structured preparation steps, timing, yield, tags, collections, and dish photo upload.
   - **Handwritten Card / Cookbook Scan Transcription:** Upload one or more recipe card photos and transcribe side-by-side with zoom and rotation controls; original scans stay permanently attached.
-  - **Recipe URL Import:** Server-side `schema.org/Recipe` JSON-LD extraction into the editable form with graceful manual fallback.
+  - **Recipe URL & HTML Import:** Server-side `schema.org/Recipe` JSON-LD, Microdata (`itemprop`), and semantic HTML extraction from a website URL, uploaded `.html`/`.htm` file, or pasted HTML source.
 - **Built for Cooking:**
   - Live serving-size scaler (`½×`, `1×`, `2×`, or custom yield) with fraction formatting.
   - Interactive ingredient checkboxes and step progress tracking.

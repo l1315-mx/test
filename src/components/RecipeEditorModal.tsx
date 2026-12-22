@@ -5,6 +5,7 @@ import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import {
   Camera,
+  FileCode,
   FileImage,
   Globe,
   Loader2,
@@ -28,7 +29,7 @@ import type {
 } from '@/lib/types';
 import { MediaImage, primeMediaCache } from './MediaImage';
 
-export type EditorStartMode = 'manual' | 'scan' | 'url';
+export type EditorStartMode = 'manual' | 'scan' | 'url' | 'html';
 
 interface RecipeEditorModalProps {
   mode: EditorStartMode;
@@ -58,8 +59,10 @@ export function RecipeEditorModal({
     existingRecipe ? 'manual' : mode
   );
 
-  // URL import state
+  // URL & HTML import state
   const [importUrl, setImportUrl] = useState('');
+  const [rawHtmlInput, setRawHtmlInput] = useState('');
+  const [htmlSourceUrl, setHtmlSourceUrl] = useState('');
   const [importing, setImporting] = useState(false);
   const [importNotice, setImportNotice] = useState('');
 
@@ -116,6 +119,27 @@ export function RecipeEditorModal({
   const parsedIngredientCount = parsedPreview.filter((l) => !l.isHeader).length;
 
   const hasScanWorkspace = activeTab === 'scan' && scans.length > 0;
+
+  const applyImportedDraft = (data: ImportedRecipeDraft, defaultMessage: string) => {
+    if (data.title) setTitle(data.title);
+    if (data.summary) setSummary(data.summary);
+    if (data.sourceName) setSourceName(data.sourceName);
+    if (data.sourceUrl) setSourceUrl(data.sourceUrl);
+    if (data.prepMinutes) setPrepMinutes(String(data.prepMinutes));
+    if (data.cookMinutes) setCookMinutes(String(data.cookMinutes));
+    if (data.servings) setServings(String(data.servings));
+    if (data.servingsLabel) setServingsLabel(data.servingsLabel);
+    if (data.ingredientsText) setIngredientsText(data.ingredientsText);
+    if (data.steps && data.steps.length > 0) setSteps(data.steps);
+    if (data.tags && data.tags.length > 0) setTagsInput(data.tags.join(', '));
+    if (data.heroImageUrl) {
+      setHeroImageUrl(data.heroImageUrl);
+      setPendingHero(null);
+      setHeroMediaId('');
+    }
+    setImportNotice(data.warning || defaultMessage);
+    setActiveTab('manual');
+  };
 
   const handleHeroUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -178,34 +202,71 @@ export function RecipeEditorModal({
         setError(data.error || 'Could not import that URL.');
         return;
       }
-
-      if (data.title) setTitle(data.title);
-      if (data.summary) setSummary(data.summary);
-      if (data.sourceName) setSourceName(data.sourceName);
-      if (data.sourceUrl) setSourceUrl(data.sourceUrl);
-      if (data.prepMinutes) setPrepMinutes(String(data.prepMinutes));
-      if (data.cookMinutes) setCookMinutes(String(data.cookMinutes));
-      if (data.servings) setServings(String(data.servings));
-      if (data.servingsLabel) setServingsLabel(data.servingsLabel);
-      if (data.ingredientsText) setIngredientsText(data.ingredientsText);
-      if (data.steps && data.steps.length > 0) setSteps(data.steps);
-      if (data.tags && data.tags.length > 0) setTagsInput(data.tags.join(', '));
-      if (data.heroImageUrl) {
-        setHeroImageUrl(data.heroImageUrl);
-        setPendingHero(null);
-        setHeroMediaId('');
-      }
-      if (data.warning) {
-        setImportNotice(data.warning);
-      } else {
-        setImportNotice('Imported from URL—review and tweak anything before saving.');
-      }
-      setActiveTab('manual');
+      applyImportedDraft(data, 'Imported from URL—review and tweak anything before saving.');
     } catch {
       setError('Network error while importing recipe URL.');
     } finally {
       setImporting(false);
     }
+  };
+
+  const runHtmlImport = async (htmlContent: string, fileName?: string, optSourceUrl?: string) => {
+    if (!htmlContent.trim()) {
+      setError('Please upload an HTML file or paste HTML markup.');
+      return;
+    }
+    setError('');
+    setImportNotice('');
+    setImporting(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/recipes/import-html', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          html: htmlContent,
+          fileName,
+          sourceUrl: optSourceUrl?.trim() || undefined,
+        }),
+      });
+      const data = (await res.json()) as ImportedRecipeDraft & { error?: string };
+      if (!res.ok) {
+        setError(data.error || 'Could not parse that HTML.');
+        return;
+      }
+      applyImportedDraft(
+        data,
+        fileName
+          ? `Imported from ${fileName}—review and tweak anything before saving.`
+          : 'Imported from HTML—review and tweak anything before saving.'
+      );
+    } catch {
+      setError('Network error while parsing HTML.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleHtmlFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    try {
+      const text = await file.text();
+      await runHtmlImport(text, file.name, htmlSourceUrl);
+    } catch {
+      setError('Could not read the selected HTML file.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleHtmlPasteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runHtmlImport(rawHtmlInput, undefined, htmlSourceUrl);
   };
 
   const handleStepChange = (index: number, value: string) => {
@@ -410,14 +471,26 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('url')}
-                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-1.5 transition ${
                     activeTab === 'url'
                       ? 'bg-ink text-card-ivory'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
                   <Globe className="h-3.5 w-3.5" />
-                  Import URL
+                  URL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('html')}
+                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-1.5 transition ${
+                    activeTab === 'html'
+                      ? 'bg-ink text-card-ivory'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <FileCode className="h-3.5 w-3.5" />
+                  HTML
                 </button>
               </div>
             )}
@@ -435,13 +508,13 @@ export function RecipeEditorModal({
 
         {/* URL Import Panel */}
         {activeTab === 'url' && (
-          <div className="overflow-y-auto p-6 sm:p-8">
+          <div className="index-card-ruled overflow-y-auto p-6 sm:p-8">
             <h3 className="font-serif text-xl font-medium text-ink">
               Import from a recipe website
             </h3>
             <p className="mt-1 text-sm text-ink-muted">
               Paste a recipe link. We&apos;ll extract the title, ingredients, steps, times, and
-              photo so you can review and save it into your family cookbook.
+              photo so you can review and save it into your family recipe box.
             </p>
 
             <form onSubmit={handleUrlImport} className="mt-5 flex flex-col gap-3 sm:flex-row">
@@ -451,12 +524,12 @@ export function RecipeEditorModal({
                 value={importUrl}
                 onChange={(e) => setImportUrl(e.target.value)}
                 placeholder="https://example.com/recipes/roasted-chicken"
-                className="flex-1 rounded-lg border border-paper-border bg-paper-card px-4 py-3 text-sm text-ink placeholder:text-ink-subtle"
+                className="flex-1 rounded-[4px] border border-paper-border bg-white px-4 py-3 text-sm text-ink placeholder:text-ink-subtle"
               />
               <button
                 type="submit"
                 disabled={importing}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-terracotta px-5 py-3 text-sm font-medium text-white transition hover:bg-terracotta-hover disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-[4px] bg-terracotta px-5 py-3 font-mono text-xs font-bold uppercase tracking-wider text-white transition hover:bg-terracotta-hover disabled:opacity-60"
               >
                 {importing ? (
                   <>
@@ -472,8 +545,118 @@ export function RecipeEditorModal({
               </button>
             </form>
 
+            <p className="mt-4 text-xs text-ink-muted">
+              Site behind a paywall or blocking automatic fetch? Save the page in your browser and
+              use the{' '}
+              <button
+                type="button"
+                onClick={() => setActiveTab('html')}
+                className="font-semibold text-terracotta underline"
+              >
+                HTML import tab
+              </button>
+              .
+            </p>
+
             {error && (
               <p role="alert" className="mt-3 text-sm text-terracotta">
+                {error}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* HTML File & Raw Markup Import Panel */}
+        {activeTab === 'html' && (
+          <div className="index-card-ruled overflow-y-auto p-6 sm:p-8">
+            <h3 className="font-serif text-xl font-medium text-ink">
+              Import from an HTML file or raw HTML
+            </h3>
+            <p className="mt-1 text-sm text-ink-muted">
+              Upload a saved webpage (<code className="font-mono text-xs">.html</code> /{' '}
+              <code className="font-mono text-xs">.htm</code>), cookbook export, or paste HTML
+              markup below. Extracts JSON-LD, Microdata, or standard ingredient and step lists.
+            </p>
+
+            {/* Upload .html/.htm file */}
+            <div className="mt-5 rounded-[4px] border-2 border-dashed border-paper-border bg-card-ivory/90 p-5 text-center">
+              <FileCode className="mx-auto h-8 w-8 text-herb" />
+              <p className="mt-2 text-sm font-medium text-ink">
+                Choose a saved recipe webpage or HTML export
+              </p>
+              <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-[4px] bg-herb px-4 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-white transition hover:bg-herb-hover">
+                {importing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Parsing HTML…
+                  </>
+                ) : (
+                  <>
+                    <Upload className="h-4 w-4" />
+                    Upload .html / .htm File
+                  </>
+                )}
+                <input
+                  type="file"
+                  accept=".html,.htm,text/html"
+                  disabled={importing}
+                  onChange={handleHtmlFileUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {/* Or Paste Raw HTML */}
+            <form onSubmit={handleHtmlPasteSubmit} className="mt-6 space-y-3">
+              <div>
+                <label className="block font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink-muted">
+                  Or Paste Raw HTML Markup
+                </label>
+                <textarea
+                  rows={6}
+                  value={rawHtmlInput}
+                  onChange={(e) => setRawHtmlInput(e.target.value)}
+                  placeholder="Paste full page source (<html>...) or a recipe HTML snippet (<h1>...</h1><ul>...</ul><ol>...</ol>)"
+                  className="mt-1.5 w-full rounded-[4px] border border-paper-border bg-white px-3.5 py-2.5 font-mono text-xs leading-relaxed text-ink placeholder:text-ink-subtle"
+                />
+              </div>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <label className="block font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-ink-muted">
+                    Original Source URL (optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={htmlSourceUrl}
+                    onChange={(e) => setHtmlSourceUrl(e.target.value)}
+                    placeholder="https://... (auto-detected from HTML if present)"
+                    className="mt-1 w-full rounded-[4px] border border-paper-border bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={importing || !rawHtmlInput.trim()}
+                  className="inline-flex items-center justify-center gap-2 rounded-[4px] bg-terracotta px-5 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-white transition hover:bg-terracotta-hover disabled:opacity-50"
+                >
+                  {importing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Parsing…
+                    </>
+                  ) : (
+                    <>
+                      <FileCode className="h-4 w-4" />
+                      Parse HTML into Card
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+
+            {error && (
+              <p role="alert" className="mt-4 text-sm text-terracotta">
                 {error}
               </p>
             )}

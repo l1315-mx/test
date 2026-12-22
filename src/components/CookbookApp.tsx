@@ -14,6 +14,7 @@ import {
 import {
   BookOpen,
   Clock,
+  FileCode,
   FileImage,
   Filter,
   Globe,
@@ -428,7 +429,17 @@ export function CookbookApp() {
               className="hidden items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila/70 px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink md:inline-flex"
             >
               <Globe className="h-3.5 w-3.5 text-terracotta" />
-              <span>Import URL</span>
+              <span>URL</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEditorState({ open: true, mode: 'html', recipe: null })}
+              title="Import from an HTML file or pasted HTML"
+              className="hidden items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila/70 px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink lg:inline-flex"
+            >
+              <FileCode className="h-3.5 w-3.5 text-herb" />
+              <span>HTML</span>
             </button>
 
             <button
