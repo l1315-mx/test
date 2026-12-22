@@ -524,7 +524,7 @@ export function CookbookApp() {
             </div>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="hidden items-center gap-2 md:flex">
             <button
               id="add-recipe-btn"
               type="button"
@@ -539,7 +539,7 @@ export function CookbookApp() {
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'scan', recipe: null })}
               title="Transcribe a handwritten recipe card scan"
-              className="hidden items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink md:inline-flex"
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink"
             >
               <FileImage className="h-3.5 w-3.5 text-herb" />
               <span>Scan Card</span>
@@ -549,7 +549,7 @@ export function CookbookApp() {
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'url', recipe: null })}
               title="Import from a recipe website URL"
-              className="hidden items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink md:inline-flex"
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink"
             >
               <Globe className="h-3.5 w-3.5 text-terracotta" />
               <span>URL</span>
@@ -559,7 +559,7 @@ export function CookbookApp() {
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'html', recipe: null })}
               title="Import from an HTML file or pasted HTML"
-              className="hidden items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink lg:inline-flex"
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink"
             >
               <FileCode className="h-3.5 w-3.5 text-herb" />
               <span>HTML</span>
@@ -604,7 +604,7 @@ export function CookbookApp() {
           onStartTimer={handleStartTimer}
         />
       ) : (
-        <main className="mx-auto max-w-6xl px-4 pb-24 pt-7 sm:px-6">
+        <main className="mx-auto max-w-6xl px-4 pb-28 pt-7 sm:px-6 md:pb-24">
           {dataError && (
             <div
               role="alert"
@@ -955,6 +955,62 @@ export function CookbookApp() {
         </main>
       )}
 
+      {/* Mobile Bottom Control Bar (Phones Only; Tablets & Laptops use Top Header) */}
+      {!selectedRecipe && (
+        <nav
+          aria-label="Mobile recipe box controls"
+          style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+          className="no-print fixed inset-x-0 bottom-0 z-30 border-t-2 border-card-red/55 bg-white/95 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur md:hidden"
+        >
+          <div className="mx-auto grid max-w-lg grid-cols-5 items-center gap-1 px-2 py-2">
+            <button
+              type="button"
+              onClick={() => setEditorState({ open: true, mode: 'manual', recipe: null })}
+              className="flex flex-col items-center justify-center gap-1 rounded-[4px] bg-terracotta px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-white shadow-sm active:bg-terracotta-hover"
+            >
+              <Plus className="h-4 w-4" />
+              <span>New</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEditorState({ open: true, mode: 'scan', recipe: null })}
+              className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+            >
+              <FileImage className="h-4 w-4 text-herb" />
+              <span>Scan</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEditorState({ open: true, mode: 'url', recipe: null })}
+              className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+            >
+              <Globe className="h-4 w-4 text-terracotta" />
+              <span>URL</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEditorState({ open: true, mode: 'html', recipe: null })}
+              className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+            >
+              <FileCode className="h-4 w-4 text-herb" />
+              <span>HTML</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+            >
+              <Settings className="h-4 w-4 text-ink-muted" />
+              <span>Settings</span>
+            </button>
+          </div>
+        </nav>
+      )}
+
       {/* Modals */}
       {editorState.open && (
         <RecipeEditorModal
@@ -988,6 +1044,10 @@ export function CookbookApp() {
             setFamilyStatus((prev) => (prev ? { ...prev, ...partial } : prev))
           }
           onRefresh={loadCookbookData}
+          onSignOut={async () => {
+            setSettingsOpen(false);
+            await handleSignOut();
+          }}
           onClose={() => setSettingsOpen(false)}
         />
       )}

@@ -227,9 +227,9 @@ export function RecipeDetail({
   };
 
   return (
-    <article className="print-recipe-container mx-auto max-w-5xl px-4 pb-24 pt-6 sm:px-6">
-      {/* Top Action Bar */}
-      <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
+    <article className="print-recipe-container mx-auto max-w-5xl px-4 pb-28 pt-5 sm:px-6 md:pb-24 md:pt-6">
+      {/* Top Action Bar (Tablets, iPads & Laptops) */}
+      <div className="no-print mb-5 hidden flex-wrap items-center justify-between gap-3 md:flex">
         <button
           type="button"
           onClick={onBack}
@@ -832,6 +832,80 @@ export function RecipeDetail({
           )}
         </div>
       )}
+
+      {/* Mobile Bottom Control Bar (Phones Only; Tablets & Laptops use Top Action Bar) */}
+      <nav
+        aria-label="Mobile recipe controls"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        className="no-print fixed inset-x-0 bottom-0 z-30 border-t-2 border-card-red/55 bg-white/95 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur md:hidden"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-center gap-1 px-2 py-2">
+          <button
+            type="button"
+            onClick={onBack}
+            className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+          >
+            <ArrowLeft className="h-4 w-4 text-ink-muted" />
+            <span>Back</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCookModeOpen(true)}
+            className="flex flex-col items-center justify-center gap-1 rounded-[4px] bg-terracotta px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-white shadow-sm active:bg-terracotta-hover"
+          >
+            <ChefHat className="h-4 w-4" />
+            <span>Cook</span>
+          </button>
+
+          {recipe.scanMediaIds.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveScanIndex(0);
+                setScanZoom(1);
+                setScanRotation(0);
+                setScansModalOpen(true);
+              }}
+              className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+            >
+              <FileImage className="h-4 w-4 text-herb" />
+              <span>Scan</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+            >
+              <Printer className="h-4 w-4 text-ink-muted" />
+              <span>Print</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onEdit(recipe)}
+            className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+          >
+            <Pencil className="h-4 w-4 text-ink-muted" />
+            <span>Edit</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm(`Delete "${recipe.title}" from the family recipe box?`)) {
+                onDelete(recipe);
+              }
+            }}
+            className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-terracotta active:bg-terracotta-soft"
+          >
+            <Trash2 className="h-4 w-4" />
+            <span>Delete</span>
+          </button>
+        </div>
+      </nav>
 
       {/* Full-screen Cook Mode */}
       {cookModeOpen && (

@@ -11,6 +11,7 @@ import {
   FolderPlus,
   KeyRound,
   Loader2,
+  LogOut,
   Plus,
   RefreshCw,
   Smartphone,
@@ -45,6 +46,7 @@ interface SettingsModalProps {
   onSyncNow: () => Promise<void>;
   onUpdatedStatus: (partial: Partial<FamilyStatus>) => void;
   onRefresh: () => Promise<void>;
+  onSignOut: () => Promise<void>;
   onClose: () => void;
 }
 
@@ -60,6 +62,7 @@ export function SettingsModal({
   onSyncNow,
   onUpdatedStatus,
   onRefresh,
+  onSignOut,
   onClose,
 }: SettingsModalProps) {
   const [cookbookName, setCookbookName] = useState(status.cookbookName);
@@ -653,6 +656,26 @@ export function SettingsModal({
                 </li>
               ))}
             </ul>
+          </section>
+
+          {/* Sign Out */}
+          <section className="flex items-center justify-between border-t border-paper-border pt-6">
+            <div>
+              <p className="text-sm font-medium text-ink">
+                Signed in as {status.member?.displayName || 'Family Member'}
+              </p>
+              <p className="text-xs text-ink-muted">
+                Signing out clears cached offline recipe cards from this device.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-paper-border bg-white px-3.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-terracotta transition hover:border-terracotta hover:bg-terracotta-soft"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out
+            </button>
           </section>
         </div>
       </div>

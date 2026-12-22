@@ -24,7 +24,7 @@ export function TimerBar({
   return (
     <aside
       aria-label="Active kitchen timers"
-      className="no-print fixed bottom-4 right-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col gap-2 sm:w-80"
+      className="no-print fixed bottom-24 left-4 right-4 z-40 flex flex-col gap-2 md:bottom-4 md:left-auto md:right-4 md:w-80"
     >
       {timers.map((timer) => (
         <div
