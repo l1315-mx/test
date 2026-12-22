@@ -10,31 +10,31 @@ const config: Config = {
     extend: {
       colors: {
         paper: {
-          DEFAULT: '#ECE5D5', // Warm recipe-box linen desk backdrop
-          warm: '#E5DCC8',    // Manila divider / secondary desk tone
-          card: '#FFFDF7',    // Classic ivory 3x5 index cardstock
-          border: '#D9CFB8',  // Cardstock edge & divider border
+          DEFAULT: '#F7F8FA', // Clean bright white-gray surface
+          warm: '#F1F3F6',    // Subtle cool-white secondary fill
+          card: '#FFFFFF',    // Pure crisp white 3x5 index card
+          border: '#DCE1E8',  // Clean crisp cardstock edge
         },
         card: {
-          ivory: '#FFFDF7',
-          red: '#C95454',     // Iconic top crimson header rule
-          blue: '#7DA8CC',    // Classic pale-blue ruled lines
-          manila: '#F5EAD2',  // Index divider tab cardstock
+          ivory: '#FFFFFF',   // Pure white cardstock
+          red: '#D04A4A',     // Classic 3x5 top crimson header rule
+          blue: '#6CA4D6',    // Classic 3x5 pale-blue horizontal ruled lines
+          manila: '#F3F5F8',  // Crisp white-tinted divider tab
         },
         ink: {
-          DEFAULT: '#221E1A', // Fountain-pen charcoal ink
-          muted: '#5A5247',
-          subtle: '#847A6C',
+          DEFAULT: '#181A1F', // Pure crisp charcoal ink
+          muted: '#4E5563',   // Clean neutral slate
+          subtle: '#7B8394',  // Crisp light slate
         },
         terracotta: {
-          DEFAULT: '#B44538', // Stamped crimson-terracotta accent
-          hover: '#96362B',
-          soft: '#F9E6E3',
+          DEFAULT: '#C83E3E', // Crisp index-card crimson accent
+          hover: '#A83232',
+          soft: '#FDEFEF',
         },
         herb: {
-          DEFAULT: '#355E4B', // Vintage kitchen sage-green ink
-          hover: '#284A3A',
-          soft: '#E6F0EA',
+          DEFAULT: '#2E664C', // Clean forest-green accent
+          hover: '#22503B',
+          soft: '#ECF5F0',
         },
       },
       fontFamily: {
@@ -44,12 +44,12 @@ const config: Config = {
       },
       boxShadow: {
         editorial:
-          '0 1px 0 #DFD6C2, 0 2px 6px rgba(34, 30, 26, 0.08), 0 10px 24px -8px rgba(34, 30, 26, 0.12)',
-        card: '0 1px 0 #DFD6C2, 0 2px 5px rgba(34, 30, 26, 0.07), 0 6px 14px -6px rgba(34, 30, 26, 0.09)',
+          '0 1px 0 #E4E8EE, 0 2px 6px rgba(15, 23, 42, 0.05), 0 10px 24px -8px rgba(15, 23, 42, 0.08)',
+        card: '0 1px 0 #E4E8EE, 0 2px 5px rgba(15, 23, 42, 0.05), 0 6px 14px -6px rgba(15, 23, 42, 0.06)',
         'card-hover':
-          '0 2px 0 #D8CEB8, 0 6px 14px rgba(34, 30, 26, 0.11), 0 14px 28px -8px rgba(34, 30, 26, 0.12)',
+          '0 2px 0 #D8DEE7, 0 6px 14px rgba(15, 23, 42, 0.08), 0 14px 28px -8px rgba(15, 23, 42, 0.09)',
         stack:
-          '0 1px 0 #FFFDF7, 0 2px 0 #D9CFB8, 0 4px 0 #FAF5E8, 0 5px 0 #D2C7AE, 0 10px 22px -6px rgba(34, 30, 26, 0.14)',
+          '0 1px 0 #FFFFFF, 0 2px 0 #DDE2EA, 0 4px 0 #FAFBFD, 0 5px 0 #D5DCE6, 0 10px 22px -6px rgba(15, 23, 42, 0.1)',
       },
     },
   },

@@ -5,17 +5,14 @@
 @layer base {
   html {
     scroll-behavior: smooth;
-    background-color: #ECE5D5;
-    color: #221E1A;
+    background-color: #F7F8FA;
+    color: #181A1F;
   }
 
   body {
-    background-color: #ECE5D5;
-    background-image:
-      radial-gradient(rgba(120, 104, 78, 0.08) 1px, transparent 0),
-      linear-gradient(180deg, #EFE9DA 0%, #E7DFCC 100%);
-    background-size: 20px 20px, 100% 100%;
-    color: #221E1A;
+    background-color: #F7F8FA;
+    background-image: linear-gradient(180deg, #FFFFFF 0%, #F5F7FA 100%);
+    color: #181A1F;
   }
 
   button:focus-visible,
@@ -23,57 +20,57 @@
   input:focus-visible,
   textarea:focus-visible,
   select:focus-visible {
-    outline: 2px solid #B44538;
+    outline: 2px solid #C83E3E;
     outline-offset: 2px;
   }
 }
 
 @layer components {
-  /* Traditional 3x5 Index Card Surface */
+  /* Pure White Traditional 3x5 Index Card Surface */
   .index-card {
-    background-color: #FFFDF7;
-    border: 1px solid #D9CFB8;
+    background-color: #FFFFFF;
+    border: 1px solid #DCE1E8;
     border-radius: 4px;
     box-shadow:
-      0 1px 0 #DFD6C2,
-      0 2px 5px rgba(34, 30, 26, 0.07),
-      0 6px 14px -6px rgba(34, 30, 26, 0.09);
+      0 1px 0 #E4E8EE,
+      0 2px 5px rgba(15, 23, 42, 0.05),
+      0 6px 14px -6px rgba(15, 23, 42, 0.06);
   }
 
-  /* Iconic crimson double horizontal header rule on a 3x5 note card */
+  /* Iconic 3x5 crimson double horizontal header rule */
   .index-card-header {
-    background-color: #FFFDF7;
-    border-bottom: 2px solid rgba(201, 84, 84, 0.62);
-    box-shadow: 0 3px 0 0 #FFFDF7, 0 4px 0 0 rgba(201, 84, 84, 0.25);
+    background-color: #FFFFFF;
+    border-bottom: 2px solid rgba(208, 74, 74, 0.72);
+    box-shadow: 0 3px 0 0 #FFFFFF, 0 4px 0 0 rgba(208, 74, 74, 0.25);
   }
 
-  /* Pale-blue horizontal ruled lines (32px rhythm) */
+  /* Classic pale-blue horizontal ruled lines (32px rhythm) on pure white */
   .index-card-ruled {
-    background-color: #FFFDF7;
+    background-color: #FFFFFF;
     background-image: repeating-linear-gradient(
       to bottom,
       transparent 0px,
       transparent 31px,
-      rgba(125, 168, 204, 0.34) 31px,
-      rgba(125, 168, 204, 0.34) 32px
+      rgba(108, 164, 214, 0.38) 31px,
+      rgba(108, 164, 214, 0.38) 32px
     );
     background-position: 0 6px;
   }
 
-  /* Tighter 28px ruled lines for compact 3x5 grid cards & cook notes */
+  /* Compact 28px ruled lines for 3x5 grid cards & cook notes */
   .index-card-ruled-compact {
-    background-color: #FFFDF7;
+    background-color: #FFFFFF;
     background-image: repeating-linear-gradient(
       to bottom,
       transparent 0px,
       transparent 27px,
-      rgba(125, 168, 204, 0.32) 27px,
-      rgba(125, 168, 204, 0.32) 28px
+      rgba(108, 164, 214, 0.36) 27px,
+      rgba(108, 164, 214, 0.36) 28px
     );
     background-position: 0 4px;
   }
 
-  /* Subtle vintage cardstock left margin line */
+  /* Subtle red left margin line */
   .index-card-margin {
     position: relative;
   }
@@ -84,40 +81,40 @@
     bottom: 0;
     left: 2.25rem;
     width: 1px;
-    background-color: rgba(201, 84, 84, 0.18);
+    background-color: rgba(208, 74, 74, 0.2);
     pointer-events: none;
   }
 
-  /* Recipe box manila divider tab */
+  /* Crisp white index-box divider tab */
   .divider-tab {
-    border: 1px solid #D5C9AE;
+    border: 1px solid #D7DDE6;
     border-bottom: none;
     border-top-left-radius: 6px;
     border-top-right-radius: 6px;
-    background-color: #F3E9D2;
-    color: #5A5247;
+    background-color: #F2F5F9;
+    color: #4E5563;
     transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
   }
   .divider-tab:hover {
-    background-color: #FAF3E2;
-    color: #221E1A;
+    background-color: #FAFBFD;
+    color: #181A1F;
   }
   .divider-tab-active {
-    background-color: #FFFDF7;
-    color: #221E1A;
-    border-color: #CBBDA0;
+    background-color: #FFFFFF;
+    color: #181A1F;
+    border-color: #CBD3DF;
     position: relative;
     z-index: 2;
-    box-shadow: 0 -1px 3px rgba(34, 30, 26, 0.05);
+    box-shadow: 0 -1px 3px rgba(15, 23, 42, 0.04);
   }
 
-  /* Framed clipped photo look on an index card */
+  /* Framed clipped photo look on a white index card */
   .card-photo-frame {
     background-color: #FFFFFF;
     padding: 4px;
-    border: 1px solid #DDD4BF;
+    border: 1px solid #DDE2EA;
     border-radius: 2px;
-    box-shadow: 0 2px 5px rgba(34, 30, 26, 0.1);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
   }
 }
 
@@ -157,7 +154,7 @@
   }
 
   .index-card-header {
-    border-bottom: 2px solid #c95454 !important;
+    border-bottom: 2px solid #d04a4a !important;
     box-shadow: none !important;
     background-color: #ffffff !important;
   }
@@ -167,8 +164,8 @@
       to bottom,
       transparent 0px,
       transparent 23px,
-      rgba(125, 168, 204, 0.28) 23px,
-      rgba(125, 168, 204, 0.28) 24px
+      rgba(108, 164, 214, 0.34) 23px,
+      rgba(108, 164, 214, 0.34) 24px
     ) !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

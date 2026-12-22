@@ -103,15 +103,15 @@ export function CookModeOverlay({
       role="dialog"
       aria-modal="true"
       aria-label={`Cook mode for ${recipe.title}`}
-      className="no-print fixed inset-0 z-40 flex flex-col bg-[#1B1917] text-[#FAF8F4]"
+      className="no-print fixed inset-0 z-40 flex flex-col bg-[#111318] text-white"
     >
       {/* Top Bar */}
       <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3.5 sm:px-8">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs text-[#C7BFA9]">
-            <span className="uppercase tracking-[0.14em] text-[#E6A085]">Cook Mode</span>
+          <div className="flex items-center gap-2 text-xs text-slate-300">
+            <span className="font-mono uppercase tracking-[0.14em] text-red-400">Cook Mode</span>
             {wakeLockActive && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-[#B8D9BE]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-emerald-300">
                 <Sun className="h-3 w-3" />
                 Screen awake
               </span>
@@ -150,7 +150,7 @@ export function CookModeOverlay({
             onClick={() => setShowIngredients((v) => !v)}
             className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition ${
               showIngredients
-                ? 'border-[#E6A085] bg-terracotta text-white'
+                ? 'border-red-400 bg-terracotta text-white'
                 : 'border-white/20 bg-white/5 text-white hover:bg-white/10'
             }`}
           >
@@ -174,7 +174,7 @@ export function CookModeOverlay({
         <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 sm:px-14">
           <div className="w-full max-w-3xl">
             <div className="mb-5 flex items-center justify-between">
-              <span className="font-mono text-sm uppercase tracking-[0.16em] text-[#C7BFA9]">
+              <span className="font-mono text-sm uppercase tracking-[0.16em] text-slate-400">
                 Step {stepIndex + 1} of {recipe.steps.length}
               </span>
               <button
@@ -191,7 +191,7 @@ export function CookModeOverlay({
               </button>
             </div>
 
-            <p className={`font-serif font-normal text-[#FAF8F4] ${textSizeClass}`}>
+            <p className={`font-serif font-normal text-white ${textSizeClass}`}>
               {stepSegments.map((seg, idx) =>
                 seg.type === 'timer' && seg.seconds ? (
                   <button
@@ -215,11 +215,11 @@ export function CookModeOverlay({
 
         {/* Ingredients Side Drawer */}
         {showIngredients && (
-          <aside className="absolute inset-y-0 right-0 z-10 w-full max-w-sm overflow-y-auto border-l border-white/10 bg-[#23201D] p-6 shadow-2xl sm:static">
+          <aside className="absolute inset-y-0 right-0 z-10 w-full max-w-sm overflow-y-auto border-l border-white/10 bg-[#181B22] p-6 shadow-2xl sm:static">
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="font-serif text-lg font-medium text-white">Ingredients</h3>
-                <p className="text-xs text-[#C7BFA9]">
+                <p className="text-xs text-slate-400">
                   Scaled for {Math.round(recipe.servings * scale * 10) / 10}{' '}
                   {recipe.servingsLabel || 'servings'}
                 </p>
@@ -239,7 +239,7 @@ export function CookModeOverlay({
                   return (
                     <li
                       key={line.index}
-                      className="pt-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#E6A085]"
+                      className="pt-3 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-red-400"
                     >
                       {line.headerText}
                     </li>
@@ -271,7 +271,7 @@ export function CookModeOverlay({
                             {formatted.quantity}
                           </strong>
                         )}
-                        <span className="text-[#E9E4DA]">{formatted.rest}</span>
+                        <span className="text-slate-200">{formatted.rest}</span>
                       </span>
                     </button>
                   </li>

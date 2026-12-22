@@ -578,8 +578,8 @@ export function CookbookApp() {
               )}
             </div>
 
-            {/* Manila Index Box Divider Tabs */}
-            <div className="border-b-2 border-[#CBBDA0] pt-1">
+            {/* Index Box Divider Tabs */}
+            <div className="border-b-2 border-[#CBD3DF] pt-1">
               <div className="flex items-end gap-1.5 overflow-x-auto px-1">
                 <button
                   type="button"
@@ -612,7 +612,7 @@ export function CookbookApp() {
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(true)}
-                  className="mb-1 ml-1 shrink-0 rounded-[4px] border border-dashed border-[#BCAE92] px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-ink-muted transition hover:border-ink hover:text-ink"
+                  className="mb-1 ml-1 shrink-0 rounded-[4px] border border-dashed border-[#C4CCD8] px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-ink-muted transition hover:border-ink hover:text-ink"
                 >
                   + Divider Tab
                 </button>

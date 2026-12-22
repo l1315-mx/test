@@ -678,9 +678,9 @@ export function RecipeEditorModal({
           >
             {/* Left Side-by-Side Scan Panel */}
             {hasScanWorkspace && activeScan && (
-              <div className="flex flex-col border-b border-paper-border bg-[#211F1C] text-white lg:col-span-5 lg:border-b-0 lg:border-r">
+              <div className="flex flex-col border-b border-paper-border bg-[#14171D] text-white lg:col-span-5 lg:border-b-0 lg:border-r">
                 <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 text-xs">
-                  <span className="font-medium text-[#E9E4DA]">
+                  <span className="font-medium text-slate-200">
                     Original Scan ({activeScanIdx + 1}/{scans.length})
                   </span>
                   <div className="flex items-center gap-1">
