@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Clock,
+  CloudUpload,
   FileCode,
   FileImage,
   Filter,
@@ -14,8 +15,16 @@ import {
   Settings,
   Users,
   Utensils,
+  WifiOff,
   X,
 } from 'lucide-react';
+import {
+  clearOfflineVault,
+  listOfflineMutations,
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+  syncOfflineMutations,
+} from '@/lib/offline-store';
 import { playTimerChime } from '@/lib/timers';
 import type {
   ActiveTimer,
@@ -42,6 +51,11 @@ export function CookbookApp() {
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [dataError, setDataError] = useState('');
 
+  // Offline / PWA state
+  const [isOffline, setIsOffline] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+
   // Navigation & modals
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
   const [editorState, setEditorState] = useState<{
@@ -62,10 +76,67 @@ export function CookbookApp() {
   // Floating kitchen timers
   const [timers, setTimers] = useState<ActiveTimer[]>([]);
 
+  const statusRef = useRef<FamilyStatus | null>(null);
+  statusRef.current = familyStatus;
+
+  const refreshPendingCount = useCallback(async () => {
+    const items = await listOfflineMutations();
+    setPendingSyncCount(items.length);
+  }, []);
+
+  // Register Service Worker & track browser online/offline state
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setIsOffline(!navigator.onLine);
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const persistSnapshot = useCallback(
+    (
+      nextStatus: FamilyStatus | null,
+      nextRecipes: Recipe[],
+      nextCollections: RecipeCollection[],
+      nextNotes: CookNote[],
+      nextMembers: FamilyMember[]
+    ) => {
+      if (!nextStatus?.isMember) return;
+      const savedAt = new Date().toISOString();
+      setLastSyncedAt(savedAt);
+      saveOfflineSnapshot({
+        status: nextStatus,
+        recipes: nextRecipes,
+        collections: nextCollections,
+        cookNotes: nextNotes,
+        members: nextMembers,
+        savedAt,
+      }).catch(() => {});
+    },
+    []
+  );
+
   const loadCookbookData = useCallback(async () => {
     try {
+      // Replay any offline-queued recipes or cook notes first when back online
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        const syncRes = await syncOfflineMutations();
+        setPendingSyncCount(syncRes.remaining);
+      }
+
       const res = await fetch('/api/cookbook', { cache: 'no-store' });
       if (res.status === 401) {
+        await clearOfflineVault();
         setFamilyStatus((prev) =>
           prev ? { ...prev, isMember: false, member: undefined } : prev
         );
@@ -81,50 +152,99 @@ export function CookbookApp() {
         cookNotes: CookNote[];
         members: FamilyMember[];
       };
-      setRecipes(data.recipes || []);
-      setCollections(data.collections || []);
-      setCookNotes(data.cookNotes || []);
-      setMembers(data.members || []);
-      setDataError('');
-    } catch {
-      setDataError('Could not load recipe cards right now.');
-    }
-  }, []);
+      const nextRecipes = data.recipes || [];
+      const nextCollections = data.collections || [];
+      const nextNotes = data.cookNotes || [];
+      const nextMembers = data.members || [];
 
-  // Load initial Passkey session & cookbook status
+      setRecipes(nextRecipes);
+      setCollections(nextCollections);
+      setCookNotes(nextNotes);
+      setMembers(nextMembers);
+      setDataError('');
+      setIsOffline(false);
+
+      persistSnapshot(statusRef.current, nextRecipes, nextCollections, nextNotes, nextMembers);
+    } catch {
+      setIsOffline(true);
+      await refreshPendingCount();
+    }
+  }, [persistSnapshot, refreshPendingCount]);
+
+  // Initial load: hydrate instantly from IndexedDB offline vault, then refresh from server
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/family/status', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: FamilyStatus | null) => {
+
+    const bootstrap = async () => {
+      const cached = await loadOfflineSnapshot();
+      const pending = await listOfflineMutations();
+      if (!cancelled) {
+        setPendingSyncCount(pending.length);
+      }
+
+      if (cached && cached.status?.isMember && !cancelled) {
+        setFamilyStatus(cached.status);
+        setRecipes(cached.recipes || []);
+        setCollections(cached.collections || []);
+        setCookNotes(cached.cookNotes || []);
+        setMembers(cached.members || []);
+        setLastSyncedAt(cached.savedAt || null);
+        setStatusLoading(false);
+      }
+
+      try {
+        const res = await fetch('/api/family/status', { cache: 'no-store' });
         if (cancelled) return;
-        setFamilyStatus(
-          data || { initialized: false, isMember: false, cookbookName: 'Family Table' }
-        );
-      })
-      .catch(() => {
-        if (!cancelled) {
+        if (res.ok) {
+          const liveStatus = (await res.json()) as FamilyStatus;
+          setIsOffline(false);
+          if (!liveStatus.isMember && cached?.status?.isMember) {
+            await clearOfflineVault();
+            setRecipes([]);
+            setCollections([]);
+            setCookNotes([]);
+            setMembers([]);
+          }
+          setFamilyStatus(liveStatus);
+        } else if (!cached?.status?.isMember) {
           setFamilyStatus({ initialized: false, isMember: false, cookbookName: 'Family Table' });
         }
-      })
-      .finally(() => {
+      } catch {
+        if (!cancelled) {
+          setIsOffline(true);
+          if (!cached?.status?.isMember) {
+            setFamilyStatus({ initialized: false, isMember: false, cookbookName: 'Family Table' });
+          }
+        }
+      } finally {
         if (!cancelled) setStatusLoading(false);
-      });
+      }
+    };
+
+    bootstrap();
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Load cookbook data whenever verified passkey session is active (and refresh on window focus)
+  // Load & sync cookbook data when signed in, on reconnect, and on focus
   useEffect(() => {
     if (!familyStatus?.isMember) return;
-    loadCookbookData();
-
-    const onFocus = () => {
+    if (typeof navigator === 'undefined' || navigator.onLine) {
       loadCookbookData();
+    }
+
+    const handleReconnectOrFocus = () => {
+      if (navigator.onLine) {
+        loadCookbookData();
+      }
     };
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    window.addEventListener('online', handleReconnectOrFocus);
+    window.addEventListener('focus', handleReconnectOrFocus);
+    return () => {
+      window.removeEventListener('online', handleReconnectOrFocus);
+      window.removeEventListener('focus', handleReconnectOrFocus);
+    };
   }, [familyStatus?.isMember, loadCookbookData]);
 
   // Countdown tick for active kitchen timers
@@ -150,10 +270,12 @@ export function CookbookApp() {
 
   const handleSignOut = async () => {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    await clearOfflineVault();
     setRecipes([]);
     setCollections([]);
     setCookNotes([]);
     setMembers([]);
+    setPendingSyncCount(0);
     setSelectedRecipeId(null);
     setFamilyStatus((prev) =>
       prev
@@ -164,6 +286,29 @@ export function CookbookApp() {
           }
         : { initialized: true, isMember: false, cookbookName: 'Family Table' }
     );
+  };
+
+  const handleOfflineRecipeSaved = (optimisticRecipe: Recipe) => {
+    setRecipes((prev) => {
+      const exists = prev.some((r) => r.id === optimisticRecipe.id);
+      const next = exists
+        ? prev.map((r) => (r.id === optimisticRecipe.id ? optimisticRecipe : r))
+        : [optimisticRecipe, ...prev];
+      persistSnapshot(familyStatus, next, collections, cookNotes, members);
+      return next;
+    });
+    setEditorState({ open: false, mode: 'manual', recipe: null });
+    setSelectedRecipeId(optimisticRecipe.id);
+    refreshPendingCount();
+  };
+
+  const handleOfflineNoteAdded = (optimisticNote: CookNote) => {
+    setCookNotes((prev) => {
+      const next = [optimisticNote, ...prev];
+      persistSnapshot(familyStatus, recipes, collections, next, members);
+      return next;
+    });
+    refreshPendingCount();
   };
 
   const handleStartTimer = useCallback(
@@ -289,6 +434,10 @@ export function CookbookApp() {
   );
 
   const handleDeleteRecipe = async (recipe: Recipe) => {
+    if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setDataError('Deleting recipe cards requires an internet connection.');
+      return;
+    }
     try {
       const res = await fetch(`/api/recipes/${encodeURIComponent(recipe.id)}`, {
         method: 'DELETE',
@@ -338,7 +487,10 @@ export function CookbookApp() {
   return (
     <div className="min-h-screen text-ink">
       {/* Sticky Recipe Box Header */}
-      <header className="no-print sticky top-0 z-30 border-b-2 border-card-red/45 bg-card-ivory/95 shadow-sm backdrop-blur">
+      <header
+        style={{ paddingTop: 'env(safe-area-inset-top)' }}
+        className="no-print sticky top-0 z-30 border-b-2 border-card-red/55 bg-white/95 shadow-sm backdrop-blur"
+      >
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <button
             type="button"
@@ -352,8 +504,22 @@ export function CookbookApp() {
               <span className="block font-serif text-xl font-medium leading-none text-ink">
                 {familyStatus.cookbookName}
               </span>
-              <span className="mt-1 block font-mono text-[11px] uppercase tracking-[0.14em] text-ink-subtle">
-                {recipes.length} {recipes.length === 1 ? 'Recipe Card' : 'Recipe Cards'}
+              <span className="mt-1 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-subtle">
+                <span>
+                  {recipes.length} {recipes.length === 1 ? 'Card' : 'Cards'}
+                </span>
+                {isOffline && (
+                  <span className="inline-flex items-center gap-1 rounded bg-terracotta-soft px-1.5 py-0.5 text-[10px] font-bold text-terracotta">
+                    <WifiOff className="h-2.5 w-2.5" />
+                    Offline
+                  </span>
+                )}
+                {pendingSyncCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded bg-herb-soft px-1.5 py-0.5 text-[10px] font-bold text-herb">
+                    <CloudUpload className="h-2.5 w-2.5" />
+                    {pendingSyncCount} pending
+                  </span>
+                )}
               </span>
             </div>
           </button>
@@ -373,7 +539,7 @@ export function CookbookApp() {
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'scan', recipe: null })}
               title="Transcribe a handwritten recipe card scan"
-              className="hidden items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila/70 px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink md:inline-flex"
+              className="hidden items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink md:inline-flex"
             >
               <FileImage className="h-3.5 w-3.5 text-herb" />
               <span>Scan Card</span>
@@ -383,7 +549,7 @@ export function CookbookApp() {
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'url', recipe: null })}
               title="Import from a recipe website URL"
-              className="hidden items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila/70 px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink md:inline-flex"
+              className="hidden items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink md:inline-flex"
             >
               <Globe className="h-3.5 w-3.5 text-terracotta" />
               <span>URL</span>
@@ -393,7 +559,7 @@ export function CookbookApp() {
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'html', recipe: null })}
               title="Import from an HTML file or pasted HTML"
-              className="hidden items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila/70 px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink lg:inline-flex"
+              className="hidden items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink lg:inline-flex"
             >
               <FileCode className="h-3.5 w-3.5 text-herb" />
               <span>HTML</span>
@@ -402,9 +568,9 @@ export function CookbookApp() {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              aria-label="Family settings, passkeys, and export"
-              title="Settings, passkeys & export"
-              className="rounded-[4px] border border-paper-border bg-card-ivory p-2 text-ink-muted transition hover:border-ink hover:text-ink"
+              aria-label="Family settings, offline storage, passkeys, and export"
+              title="Settings, offline storage & export"
+              className="rounded-[4px] border border-paper-border bg-white p-2 text-ink-muted transition hover:border-ink hover:text-ink"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -414,7 +580,7 @@ export function CookbookApp() {
               onClick={handleSignOut}
               aria-label="Sign out"
               title={`Signed in as ${currentMember.displayName} — Sign out`}
-              className="rounded-[4px] border border-paper-border bg-card-ivory p-2 text-ink-muted transition hover:border-ink hover:text-ink"
+              className="rounded-[4px] border border-paper-border bg-white p-2 text-ink-muted transition hover:border-ink hover:text-ink"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -429,10 +595,12 @@ export function CookbookApp() {
           collections={collections}
           notes={selectedRecipeNotes}
           currentMember={currentMember}
+          isOffline={isOffline}
           onBack={() => setSelectedRecipeId(null)}
           onEdit={(r) => setEditorState({ open: true, mode: 'manual', recipe: r })}
           onDelete={handleDeleteRecipe}
           onRefresh={loadCookbookData}
+          onOfflineNoteAdded={handleOfflineNoteAdded}
           onStartTimer={handleStartTimer}
         />
       ) : (
@@ -468,7 +636,7 @@ export function CookbookApp() {
                       aria-label="Filter by source"
                       value={activeSource}
                       onChange={(e) => setActiveSource(e.target.value)}
-                      className="rounded-[4px] border border-paper-border bg-card-manila/60 px-3 py-2.5 font-mono text-xs text-ink"
+                      className="rounded-[4px] border border-paper-border bg-card-manila px-3 py-2.5 font-mono text-xs text-ink"
                     >
                       <option value="all">FROM: EVERYONE</option>
                       {availableSources.map((src) => (
@@ -485,7 +653,7 @@ export function CookbookApp() {
                     className={`inline-flex items-center gap-2 rounded-[4px] border px-3.5 py-2.5 font-mono text-xs font-bold uppercase tracking-[0.06em] transition ${
                       ingredientFilterOpen || selectedIngredients.length > 0
                         ? 'border-herb bg-herb-soft text-herb'
-                        : 'border-paper-border bg-card-manila/60 text-ink hover:border-ink'
+                        : 'border-paper-border bg-card-manila text-ink hover:border-ink'
                     }`}
                   >
                     <Filter className="h-3.5 w-3.5" />
@@ -539,7 +707,7 @@ export function CookbookApp() {
                           className={`rounded-[3px] px-2.5 py-1 font-mono text-xs transition ${
                             active
                               ? 'bg-herb text-white'
-                              : 'border border-paper-border bg-paper/50 text-ink-muted hover:border-ink hover:text-ink'
+                              : 'border border-paper-border bg-paper text-ink-muted hover:border-ink hover:text-ink'
                           }`}
                         >
                           {name}{' '}
@@ -648,7 +816,7 @@ export function CookbookApp() {
                         setActiveSource('all');
                         setSelectedIngredients([]);
                       }}
-                      className="rounded-[4px] border border-paper-border bg-card-ivory px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider text-ink hover:border-ink"
+                      className="rounded-[4px] border border-paper-border bg-white px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider text-ink hover:border-ink"
                     >
                       Clear all filters
                     </button>
@@ -683,6 +851,7 @@ export function CookbookApp() {
                 const totalMins = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
                 const cardNo = String(idx + 1).padStart(3, '0');
                 const topIngredients = (recipe.ingredientKeys || []).slice(0, 4);
+                const isPendingLocal = recipe.id.startsWith('offline-recipe-');
 
                 return (
                   <article
@@ -704,6 +873,11 @@ export function CookbookApp() {
                           FROM: {recipe.sourceName || 'FAMILY KITCHEN'}
                         </span>
                         <div className="flex shrink-0 items-center gap-2">
+                          {isPendingLocal && (
+                            <span className="inline-flex items-center gap-1 rounded-[3px] bg-terracotta-soft px-1.5 py-0.5 text-[10px] font-bold text-terracotta">
+                              PENDING SYNC
+                            </span>
+                          )}
                           {recipe.scanMediaIds.length > 0 && (
                             <span className="inline-flex items-center gap-1 rounded-[3px] border border-herb/30 bg-herb-soft px-1.5 py-0.5 text-[10px] font-bold text-herb">
                               <FileImage className="h-2.5 w-2.5" />
@@ -787,12 +961,15 @@ export function CookbookApp() {
           mode={editorState.mode}
           existingRecipe={editorState.recipe}
           collections={collections}
+          currentMember={currentMember}
+          isOffline={isOffline}
           onClose={() => setEditorState({ open: false, mode: 'manual', recipe: null })}
           onSaved={async (savedId) => {
             setEditorState({ open: false, mode: 'manual', recipe: null });
             await loadCookbookData();
             setSelectedRecipeId(savedId);
           }}
+          onOfflineSaved={handleOfflineRecipeSaved}
         />
       )}
 
@@ -803,6 +980,10 @@ export function CookbookApp() {
           recipes={recipes}
           collections={collections}
           cookNotes={cookNotes}
+          isOffline={isOffline}
+          lastSyncedAt={lastSyncedAt}
+          pendingSyncCount={pendingSyncCount}
+          onSyncNow={loadCookbookData}
           onUpdatedStatus={(partial) =>
             setFamilyStatus((prev) => (prev ? { ...prev, ...partial } : prev))
           }

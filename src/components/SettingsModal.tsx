@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { startRegistration } from '@simplewebauthn/browser';
 import {
   Check,
+  CloudDownload,
   Copy,
   Download,
   Fingerprint,
@@ -11,11 +12,18 @@ import {
   KeyRound,
   Loader2,
   Plus,
+  RefreshCw,
+  Smartphone,
   Trash2,
   Users,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { exportCookbookJson, exportCookbookMarkdown } from '@/lib/export-cookbook';
+import {
+  countOfflineMedia,
+  prefetchAllMediaForOffline,
+} from '@/lib/offline-store';
 import type {
   CookNote,
   FamilyMember,
@@ -31,6 +39,10 @@ interface SettingsModalProps {
   recipes: Recipe[];
   collections: RecipeCollection[];
   cookNotes: CookNote[];
+  isOffline: boolean;
+  lastSyncedAt: string | null;
+  pendingSyncCount: number;
+  onSyncNow: () => Promise<void>;
   onUpdatedStatus: (partial: Partial<FamilyStatus>) => void;
   onRefresh: () => Promise<void>;
   onClose: () => void;
@@ -42,6 +54,10 @@ export function SettingsModal({
   recipes,
   collections,
   cookNotes,
+  isOffline,
+  lastSyncedAt,
+  pendingSyncCount,
+  onSyncNow,
   onUpdatedStatus,
   onRefresh,
   onClose,
@@ -63,6 +79,45 @@ export function SettingsModal({
   const [deviceLabel, setDeviceLabel] = useState('');
   const [addingPasskey, setAddingPasskey] = useState(false);
   const [passkeyMessage, setPasskeyMessage] = useState('');
+
+  // Offline prefetch state
+  const [cachedMediaCount, setCachedMediaCount] = useState<number>(0);
+  const [prefetching, setPrefetching] = useState(false);
+  const [prefetchProgress, setPrefetchProgress] = useState('');
+  const [syncingNow, setSyncingNow] = useState(false);
+
+  useEffect(() => {
+    countOfflineMedia().then(setCachedMediaCount).catch(() => {});
+  }, []);
+
+  const handlePrefetchMedia = async () => {
+    setPrefetching(true);
+    setPrefetchProgress('Checking photos & scans…');
+    try {
+      const result = await prefetchAllMediaForOffline(
+        recipes,
+        cookNotes,
+        (done, total) => {
+          setPrefetchProgress(
+            total === 0
+              ? 'All starter photos & recipe cards are already cached offline!'
+              : `Saving ${done} of ${total} photos & scans…`
+          );
+        }
+      );
+      const count = await countOfflineMedia();
+      setCachedMediaCount(count);
+      setPrefetchProgress(
+        result.total === 0
+          ? 'All starter photos & recipe cards are ready offline!'
+          : `Saved all ${result.total} uploaded photos & scans for offline use.`
+      );
+    } catch {
+      setPrefetchProgress('Could not download some images while offline.');
+    } finally {
+      setPrefetching(false);
+    }
+  };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -410,6 +465,73 @@ export function SettingsModal({
                 </li>
               ))}
             </ul>
+          </section>
+
+          {/* Offline Access (iPad & iPhone) */}
+          <section className="border-t border-paper-border pt-6">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
+                <Smartphone className="h-4 w-4" />
+                Offline Access (iPad &amp; iPhone)
+              </div>
+              {isOffline && (
+                <span className="inline-flex items-center gap-1 rounded bg-terracotta-soft px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-terracotta">
+                  <WifiOff className="h-3 w-3" />
+                  Currently Offline
+                </span>
+              )}
+            </div>
+            <p className="mt-1.5 text-sm text-ink-muted">
+              Your {recipes.length} recipe cards are automatically cached on this device
+              {lastSyncedAt ? ` (synced ${new Date(lastSyncedAt).toLocaleTimeString()})` : ''}.
+              {cachedMediaCount > 0 ? ` ${cachedMediaCount} uploaded photos/scans saved locally.` : ''}
+            </p>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={prefetching || isOffline}
+                onClick={handlePrefetchMedia}
+                className="inline-flex items-center gap-2 rounded-[4px] border border-paper-border bg-white px-4 py-2 font-mono text-xs font-bold text-ink transition hover:border-ink disabled:opacity-50"
+              >
+                {prefetching ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-herb" />
+                ) : (
+                  <CloudDownload className="h-3.5 w-3.5 text-herb" />
+                )}
+                Save All Photos &amp; Scans Offline
+              </button>
+
+              {pendingSyncCount > 0 && (
+                <button
+                  type="button"
+                  disabled={syncingNow || isOffline}
+                  onClick={async () => {
+                    setSyncingNow(true);
+                    try {
+                      await onSyncNow();
+                    } finally {
+                      setSyncingNow(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-[4px] bg-terracotta px-3.5 py-2 font-mono text-xs font-bold text-white transition hover:bg-terracotta-hover disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncingNow ? 'animate-spin' : ''}`} />
+                  Sync {pendingSyncCount} Pending
+                </button>
+              )}
+            </div>
+
+            {prefetchProgress && (
+              <p className="mt-2 font-mono text-xs font-bold text-herb">{prefetchProgress}</p>
+            )}
+
+            <p className="mt-3 rounded-[4px] border border-paper-border bg-card-manila px-3.5 py-2.5 text-xs leading-relaxed text-ink-muted">
+              <strong className="font-mono uppercase text-ink">iPad / iPhone Tip:</strong> In
+              Safari, tap the <strong>Share</strong> icon and choose{' '}
+              <strong>Add to Home Screen</strong> to install this recipe box as a full-screen
+              offline kitchen app.
+            </p>
           </section>
 
           {/* Custom Collections */}

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { compressImageFile } from '@/lib/image-compress';
 import { formatScaledIngredient, parseIngredientsText } from '@/lib/ingredients';
+import { enqueueOfflineMutation } from '@/lib/offline-store';
 import { parseStepTimers } from '@/lib/timers';
 import type { CookNote, FamilyMember, Recipe, RecipeCollection } from '@/lib/types';
 import { CookModeOverlay } from './CookModeOverlay';
@@ -34,10 +35,12 @@ interface RecipeDetailProps {
   collections: RecipeCollection[];
   notes: CookNote[];
   currentMember: FamilyMember;
+  isOffline?: boolean;
   onBack: () => void;
   onEdit: (recipe: Recipe) => void;
   onDelete: (recipe: Recipe) => void;
   onRefresh: () => Promise<void>;
+  onOfflineNoteAdded: (note: CookNote) => void;
   onStartTimer: (seconds: number, label: string, recipeTitle: string) => void;
 }
 
@@ -46,10 +49,12 @@ export function RecipeDetail({
   collections,
   notes,
   currentMember,
+  isOffline = false,
   onBack,
   onEdit,
   onDelete,
   onRefresh,
+  onOfflineNoteAdded,
   onStartTimer,
 }: RecipeDetailProps) {
   const [targetServings, setTargetServings] = useState<number>(recipe.servings || 4);
@@ -109,6 +114,37 @@ export function RecipeDetail({
     }
   };
 
+  const queueNoteOffline = async (trimmed: string) => {
+    const now = new Date().toISOString();
+    const tempNoteId = `offline-note-${Date.now()}`;
+    let tempPhotoId = '';
+    if (notePhotoPreview) {
+      tempPhotoId = `offline-media-${Date.now()}`;
+      primeMediaCache(tempPhotoId, notePhotoPreview.dataUrl);
+    }
+    await enqueueOfflineMutation({
+      id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: 'create-cook-note',
+      tempNoteId,
+      recipeId: recipe.id,
+      text: trimmed.slice(0, 2000),
+      pendingPhoto: notePhotoPreview ? { kind: 'note', ...notePhotoPreview } : null,
+      createdAt: now,
+    });
+    onOfflineNoteAdded({
+      id: tempNoteId,
+      recipeId: recipe.id,
+      text: trimmed.slice(0, 2000),
+      photoMediaId: tempPhotoId,
+      authorId: currentMember.uid,
+      authorName: currentMember.displayName,
+      authorPhotoURL: currentMember.photoURL || '',
+      createdAt: now,
+    });
+    setNoteText('');
+    setNotePhotoPreview(null);
+  };
+
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = noteText.trim();
@@ -116,6 +152,11 @@ export function RecipeDetail({
     setSavingNote(true);
     setNoteError('');
     try {
+      if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        await queueNoteOffline(trimmed);
+        return;
+      }
+
       let photoMediaId = '';
       if (notePhotoPreview) {
         const mediaRes = await fetch('/api/media', {
@@ -154,15 +195,23 @@ export function RecipeDetail({
       setNotePhotoPreview(null);
       await onRefresh();
     } catch (err) {
-      setNoteError(
-        err instanceof Error ? err.message : 'Could not save cook note. Please try again.'
-      );
+      if (err instanceof TypeError) {
+        await queueNoteOffline(trimmed);
+      } else {
+        setNoteError(
+          err instanceof Error ? err.message : 'Could not save cook note. Please try again.'
+        );
+      }
     } finally {
       setSavingNote(false);
     }
   };
 
   const handleDeleteNote = async (noteId: string) => {
+    if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setNoteError('Deleting notes requires an internet connection.');
+      return;
+    }
     try {
       const res = await fetch(`/api/cook-notes/${encodeURIComponent(noteId)}`, {
         method: 'DELETE',

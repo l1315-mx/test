@@ -1,10 +1,27 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#FFFFFF',
+};
+
 export const metadata: Metadata = {
-  title: 'Family Table — 3×5 Family Recipe Box',
+  title: 'KLM Recipes — 3×5 Family Recipe Box',
   description:
-    'A private family recipe box styled like traditional 3×5 ruled index cards, with smart scaling, scan transcription, Cook Mode, and kitchen timers.',
+    'A private offline-ready 3×5 note-card family recipe box with smart scaling, scan transcription, Cook Mode, and kitchen timers.',
+  manifest: '/manifest.webmanifest',
+  icons: {
+    icon: '/favicon.png',
+    apple: '/icons/apple-touch-icon.png',
+  },
+  appleWebApp: {
+    capable: true,
+    title: 'KLM Recipes',
+    statusBarStyle: 'default',
+  },
 };
 
 export default function RootLayout({

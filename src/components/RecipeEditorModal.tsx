@@ -17,8 +17,10 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { compressImageFile, type CompressedImage } from '@/lib/image-compress';
-import { parseIngredientsText } from '@/lib/ingredients';
+import { extractIngredientKeys, parseIngredientsText } from '@/lib/ingredients';
+import { enqueueOfflineMutation } from '@/lib/offline-store';
 import type {
+  FamilyMember,
   ImportedRecipeDraft,
   Recipe,
   RecipeCollection,
@@ -31,8 +33,11 @@ interface RecipeEditorModalProps {
   mode: EditorStartMode;
   existingRecipe?: Recipe | null;
   collections: RecipeCollection[];
+  currentMember: FamilyMember;
+  isOffline?: boolean;
   onClose: () => void;
   onSaved: (recipeId: string) => Promise<void> | void;
+  onOfflineSaved: (recipe: Recipe) => void;
 }
 
 interface PendingScan {
@@ -44,8 +49,11 @@ export function RecipeEditorModal({
   mode,
   existingRecipe,
   collections,
+  currentMember,
+  isOffline = false,
   onClose,
   onSaved,
+  onOfflineSaved,
 }: RecipeEditorModalProps) {
   const [activeTab, setActiveTab] = useState<EditorStartMode>(
     existingRecipe ? 'manual' : mode
@@ -176,6 +184,10 @@ export function RecipeEditorModal({
   const handleUrlImport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!importUrl.trim()) return;
+    if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setError('URL import requires an internet connection.');
+      return;
+    }
     setError('');
     setImportNotice('');
     setImporting(true);
@@ -201,6 +213,10 @@ export function RecipeEditorModal({
   const runHtmlImport = async (htmlContent: string, fileName?: string, optSourceUrl?: string) => {
     if (!htmlContent.trim()) {
       setError('Please upload an HTML file or paste HTML markup.');
+      return;
+    }
+    if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setError('HTML import requires an internet connection.');
       return;
     }
     setError('');
@@ -291,6 +307,93 @@ export function RecipeEditorModal({
     return data.id;
   };
 
+  const saveOfflineRecipe = async (
+    cleanTitle: string,
+    cleanIngredients: string,
+    cleanSteps: string[],
+    tags: string[]
+  ) => {
+    const now = new Date().toISOString();
+    let localHeroMediaId = heroMediaId;
+    let localHeroUrl = heroImageUrl.trim().slice(0, 1000);
+    if (pendingHero) {
+      localHeroMediaId = `offline-media-hero-${Date.now()}`;
+      localHeroUrl = '';
+      primeMediaCache(localHeroMediaId, pendingHero.dataUrl);
+    }
+
+    const existingScanIds: string[] = [];
+    const newScanPayloads: Array<{ kind: 'scan' } & CompressedImage> = [];
+    const localScanIds: string[] = [];
+    scans.slice(0, 10).forEach((s, idx) => {
+      if (s.id) {
+        existingScanIds.push(s.id);
+        localScanIds.push(s.id);
+      } else if (s.compressed) {
+        const tempId = `offline-media-scan-${Date.now()}-${idx}`;
+        primeMediaCache(tempId, s.compressed.dataUrl);
+        localScanIds.push(tempId);
+        newScanPayloads.push({ kind: 'scan', ...s.compressed });
+      }
+    });
+
+    const baseFields = {
+      title: cleanTitle,
+      summary: summary.trim().slice(0, 400),
+      sourceName: sourceName.trim().slice(0, 100),
+      sourceUrl: sourceUrl.trim().slice(0, 500),
+      prepMinutes: Math.min(1440, Math.max(0, Number(prepMinutes) || 0)),
+      cookMinutes: Math.min(2880, Math.max(0, Number(cookMinutes) || 0)),
+      servings: Math.min(100, Math.max(1, Number(servings) || 4)),
+      servingsLabel: (servingsLabel.trim() || 'servings').slice(0, 40),
+      ingredientsText: cleanIngredients,
+      steps: cleanSteps,
+      tags,
+      collections: selectedCollections.slice(0, 20),
+      heroImageUrl: localHeroUrl,
+      heroMediaId: pendingHero ? '' : heroMediaId,
+      scanMediaIds: existingScanIds,
+    };
+
+    const recipeId = existingRecipe ? existingRecipe.id : `offline-recipe-${Date.now()}`;
+    await enqueueOfflineMutation(
+      existingRecipe
+        ? {
+            id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            type: 'update-recipe',
+            recipeId: existingRecipe.id,
+            payload: baseFields,
+            pendingHero: pendingHero ? { kind: 'hero', ...pendingHero } : null,
+            pendingScans: newScanPayloads,
+            createdAt: now,
+          }
+        : {
+            id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            type: 'create-recipe',
+            tempRecipeId: recipeId,
+            payload: baseFields,
+            pendingHero: pendingHero ? { kind: 'hero', ...pendingHero } : null,
+            pendingScans: newScanPayloads,
+            createdAt: now,
+          }
+    );
+
+    const optimisticRecipe: Recipe = {
+      id: recipeId,
+      ...baseFields,
+      heroMediaId: localHeroMediaId,
+      scanMediaIds: localScanIds,
+      ingredientKeys: extractIngredientKeys(cleanIngredients),
+      createdBy: existingRecipe?.createdBy || currentMember.uid,
+      createdByName: existingRecipe?.createdByName || currentMember.displayName,
+      updatedBy: currentMember.uid,
+      updatedByName: currentMember.displayName,
+      createdAt: existingRecipe?.createdAt || now,
+      updatedAt: now,
+    };
+    onOfflineSaved(optimisticRecipe);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -315,8 +418,22 @@ export function RecipeEditorModal({
       return;
     }
 
+    const tags = Array.from(
+      new Set(
+        tagsInput
+          .split(',')
+          .map((t) => t.trim().toLowerCase().replace(/^#/, ''))
+          .filter((t) => t.length > 0 && t.length <= 40)
+      )
+    ).slice(0, 20);
+
     setSaving(true);
     try {
+      if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        await saveOfflineRecipe(cleanTitle, cleanIngredients, cleanSteps, tags);
+        return;
+      }
+
       let finalHeroMediaId = heroMediaId;
       let finalHeroImageUrl = heroImageUrl.trim().slice(0, 1000);
       if (pendingHero) {
@@ -332,15 +449,6 @@ export function RecipeEditorModal({
           finalScanIds.push(await uploadMedia('scan', scan.compressed));
         }
       }
-
-      const tags = Array.from(
-        new Set(
-          tagsInput
-            .split(',')
-            .map((t) => t.trim().toLowerCase().replace(/^#/, ''))
-            .filter((t) => t.length > 0 && t.length <= 40)
-        )
-      ).slice(0, 20);
 
       const payload = {
         title: cleanTitle,
@@ -377,11 +485,15 @@ export function RecipeEditorModal({
 
       await onSaved(data.id);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Could not save recipe. Please check your entries and try again.'
-      );
+      if (err instanceof TypeError) {
+        await saveOfflineRecipe(cleanTitle, cleanIngredients, cleanSteps, tags);
+      } else {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Could not save recipe. Please check your entries and try again.'
+        );
+      }
     } finally {
       setSaving(false);
     }
