@@ -1,0 +1,343 @@
+{
+  "entities": {
+    "FamilyConfig": {
+      "title": "Family Cookbook Configuration",
+      "description": "Server-managed settings for the family cookbook, including title and secret join code.",
+      "type": "object",
+      "properties": {
+        "cookbookName": {
+          "type": "string",
+          "description": "Display name of the family cookbook.",
+          "maxLength": 80
+        },
+        "joinCode": {
+          "type": "string",
+          "description": "Shared secret code required for new family members to join.",
+          "maxLength": 40
+        },
+        "founderUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who initialized the family cookbook.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp.",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 last update timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": ["cookbookName", "joinCode", "founderUid", "createdAt", "updatedAt"]
+    },
+    "FamilyMember": {
+      "title": "Family Member",
+      "description": "Verified family member authorized to read and edit the cookbook.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Member display name.",
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional avatar photo URL.",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "description": "Member role (founder or member).",
+          "pattern": "^(founder|member)$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "description": "ISO 8601 join timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": ["uid", "displayName", "role", "joinedAt"]
+    },
+    "Recipe": {
+      "title": "Recipe",
+      "description": "A family recipe with ingredients, steps, source attribution, tags, collections, and linked media.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Recipe title.",
+          "maxLength": 140
+        },
+        "summary": {
+          "type": "string",
+          "description": "Brief practical summary or headnote.",
+          "maxLength": 400
+        },
+        "sourceName": {
+          "type": "string",
+          "description": "Who the recipe is from (e.g., Grandma Rose, Mom, NYT Cooking).",
+          "maxLength": 100
+        },
+        "sourceUrl": {
+          "type": "string",
+          "description": "Optional original recipe website URL.",
+          "maxLength": 500
+        },
+        "prepMinutes": {
+          "type": "number",
+          "description": "Preparation time in minutes."
+        },
+        "cookMinutes": {
+          "type": "number",
+          "description": "Cook or bake time in minutes."
+        },
+        "servings": {
+          "type": "number",
+          "description": "Base yield number used for serving scaling."
+        },
+        "servingsLabel": {
+          "type": "string",
+          "description": "Unit label for servings (e.g., servings, cookies, loaves).",
+          "maxLength": 40
+        },
+        "ingredientsText": {
+          "type": "string",
+          "description": "Newline-separated ingredient lines with optional ## Section headers.",
+          "maxLength": 12000
+        },
+        "ingredientKeys": {
+          "type": "array",
+          "description": "Normalized core ingredient names for ingredient-based filtering."
+        },
+        "steps": {
+          "type": "array",
+          "description": "Ordered cooking instruction steps."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Free-form tags for quick filtering."
+        },
+        "collections": {
+          "type": "array",
+          "description": "Custom collection IDs this recipe belongs to."
+        },
+        "heroImageUrl": {
+          "type": "string",
+          "description": "Optional static or external hero dish image URL.",
+          "maxLength": 1000
+        },
+        "heroMediaId": {
+          "type": "string",
+          "description": "Optional media document ID for an uploaded hero dish photo.",
+          "maxLength": 100
+        },
+        "scanMediaIds": {
+          "type": "array",
+          "description": "Optional media document IDs for scanned recipe cards or cookbook pages."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the family member who created the recipe.",
+          "maxLength": 128
+        },
+        "createdByName": {
+          "type": "string",
+          "description": "Display name of the recipe creator.",
+          "maxLength": 100
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the family member who last updated the recipe.",
+          "maxLength": 128
+        },
+        "updatedByName": {
+          "type": "string",
+          "description": "Display name of the family member who last updated the recipe.",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp.",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 last update timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "title",
+        "summary",
+        "sourceName",
+        "sourceUrl",
+        "prepMinutes",
+        "cookMinutes",
+        "servings",
+        "servingsLabel",
+        "ingredientsText",
+        "ingredientKeys",
+        "steps",
+        "tags",
+        "collections",
+        "heroImageUrl",
+        "heroMediaId",
+        "scanMediaIds",
+        "createdBy",
+        "createdByName",
+        "updatedBy",
+        "updatedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CookNote": {
+      "title": "Cook Note",
+      "description": "A chronological family cooking note or tweak on a recipe, with optional photo.",
+      "type": "object",
+      "properties": {
+        "recipeId": {
+          "type": "string",
+          "description": "ID of the parent recipe.",
+          "maxLength": 128
+        },
+        "text": {
+          "type": "string",
+          "description": "Cook note text.",
+          "maxLength": 2000
+        },
+        "photoMediaId": {
+          "type": "string",
+          "description": "Optional media document ID for a made-it photo.",
+          "maxLength": 100
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID of the note author.",
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the note author.",
+          "maxLength": 100
+        },
+        "authorPhotoURL": {
+          "type": "string",
+          "description": "Optional avatar URL of the note author.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": ["recipeId", "text", "photoMediaId", "authorId", "authorName", "authorPhotoURL", "createdAt"]
+    },
+    "RecipeCollection": {
+      "title": "Recipe Collection",
+      "description": "A custom family collection or mini-cookbook (e.g., Thanksgiving, Weeknight 30-Min).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Collection name.",
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "description": "Short description of the collection.",
+          "maxLength": 200
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the creator.",
+          "maxLength": 128
+        },
+        "createdByName": {
+          "type": "string",
+          "description": "Display name of the creator.",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": ["name", "description", "createdBy", "createdByName", "createdAt"]
+    },
+    "MediaAsset": {
+      "title": "Media Asset",
+      "description": "Compressed uploaded image stored for a recipe hero photo, handwritten card scan, or cook note.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Image purpose: hero, scan, or note.",
+          "pattern": "^(hero|scan|note)$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "description": "Base64 data URI of the compressed image.",
+          "maxLength": 850000
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Image MIME type.",
+          "pattern": "^image/(jpeg|webp|png)$"
+        },
+        "caption": {
+          "type": "string",
+          "description": "Optional image caption or filename.",
+          "maxLength": 140
+        },
+        "uploadedBy": {
+          "type": "string",
+          "description": "UID of the uploader.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 upload timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": ["kind", "dataUrl", "mimeType", "caption", "uploadedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/familyConfig/{configId}": {
+      "schema": "FamilyConfig",
+      "description": "Server-only cookbook settings and family join code."
+    },
+    "/familyMembers/{memberId}": {
+      "schema": "FamilyMember",
+      "description": "Server-managed verified family membership records keyed by Firebase UID."
+    },
+    "/recipes/{recipeId}": {
+      "schema": "Recipe",
+      "description": "Shared family recipes readable and editable by verified family members."
+    },
+    "/cookNotes/{noteId}": {
+      "schema": "CookNote",
+      "description": "Chronological family cooking notes linked to recipes."
+    },
+    "/collections/{collectionId}": {
+      "schema": "RecipeCollection",
+      "description": "Custom family recipe collections and mini-cookbooks."
+    },
+    "/media/{mediaId}": {
+      "schema": "MediaAsset",
+      "description": "Uploaded dish photos, recipe card scans, and cook note photos."
+    }
+  }
+}

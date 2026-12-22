@@ -1,0 +1,187 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #ECE5D5;
+    color: #221E1A;
+  }
+
+  body {
+    background-color: #ECE5D5;
+    background-image:
+      radial-gradient(rgba(120, 104, 78, 0.08) 1px, transparent 0),
+      linear-gradient(180deg, #EFE9DA 0%, #E7DFCC 100%);
+    background-size: 20px 20px, 100% 100%;
+    color: #221E1A;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #B44538;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Traditional 3x5 Index Card Surface */
+  .index-card {
+    background-color: #FFFDF7;
+    border: 1px solid #D9CFB8;
+    border-radius: 4px;
+    box-shadow:
+      0 1px 0 #DFD6C2,
+      0 2px 5px rgba(34, 30, 26, 0.07),
+      0 6px 14px -6px rgba(34, 30, 26, 0.09);
+  }
+
+  /* Iconic crimson double horizontal header rule on a 3x5 note card */
+  .index-card-header {
+    background-color: #FFFDF7;
+    border-bottom: 2px solid rgba(201, 84, 84, 0.62);
+    box-shadow: 0 3px 0 0 #FFFDF7, 0 4px 0 0 rgba(201, 84, 84, 0.25);
+  }
+
+  /* Pale-blue horizontal ruled lines (32px rhythm) */
+  .index-card-ruled {
+    background-color: #FFFDF7;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 31px,
+      rgba(125, 168, 204, 0.34) 31px,
+      rgba(125, 168, 204, 0.34) 32px
+    );
+    background-position: 0 6px;
+  }
+
+  /* Tighter 28px ruled lines for compact 3x5 grid cards & cook notes */
+  .index-card-ruled-compact {
+    background-color: #FFFDF7;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 27px,
+      rgba(125, 168, 204, 0.32) 27px,
+      rgba(125, 168, 204, 0.32) 28px
+    );
+    background-position: 0 4px;
+  }
+
+  /* Subtle vintage cardstock left margin line */
+  .index-card-margin {
+    position: relative;
+  }
+  .index-card-margin::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 2.25rem;
+    width: 1px;
+    background-color: rgba(201, 84, 84, 0.18);
+    pointer-events: none;
+  }
+
+  /* Recipe box manila divider tab */
+  .divider-tab {
+    border: 1px solid #D5C9AE;
+    border-bottom: none;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    background-color: #F3E9D2;
+    color: #5A5247;
+    transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+  }
+  .divider-tab:hover {
+    background-color: #FAF3E2;
+    color: #221E1A;
+  }
+  .divider-tab-active {
+    background-color: #FFFDF7;
+    color: #221E1A;
+    border-color: #CBBDA0;
+    position: relative;
+    z-index: 2;
+    box-shadow: 0 -1px 3px rgba(34, 30, 26, 0.05);
+  }
+
+  /* Framed clipped photo look on an index card */
+  .card-photo-frame {
+    background-color: #FFFFFF;
+    padding: 4px;
+    border: 1px solid #DDD4BF;
+    border-radius: 2px;
+    box-shadow: 0 2px 5px rgba(34, 30, 26, 0.1);
+  }
+}
+
+/* Crisp printable 3x5 / 4x6 recipe card layout */
+@media print {
+  @page {
+    margin: 0.45in;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #111111 !important;
+    font-size: 10.5pt !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-recipe-container {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .index-card {
+    box-shadow: none !important;
+    border: 1.5px solid #999999 !important;
+    border-radius: 2px !important;
+    background-color: #ffffff !important;
+  }
+
+  .index-card-header {
+    border-bottom: 2px solid #c95454 !important;
+    box-shadow: none !important;
+    background-color: #ffffff !important;
+  }
+
+  .index-card-ruled {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 23px,
+      rgba(125, 168, 204, 0.28) 23px,
+      rgba(125, 168, 204, 0.28) 24px
+    ) !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-two-col {
+    display: grid !important;
+    grid-template-columns: 35% 65% !important;
+    gap: 20px !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

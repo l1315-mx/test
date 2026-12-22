@@ -1,0 +1,991 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
+import type { User } from 'firebase/auth';
+import {
+  Camera,
+  FileImage,
+  Globe,
+  Loader2,
+  PenLine,
+  Plus,
+  RotateCw,
+  Trash2,
+  Upload,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import { db, handleFirestoreError, OperationType } from '@/lib/firebase-client';
+import { compressImageFile, type CompressedImage } from '@/lib/image-compress';
+import { extractIngredientKeys, parseIngredientsText } from '@/lib/ingredients';
+import type {
+  FamilyMember,
+  ImportedRecipeDraft,
+  Recipe,
+  RecipeCollection,
+} from '@/lib/types';
+import { MediaImage, primeMediaCache } from './MediaImage';
+
+export type EditorStartMode = 'manual' | 'scan' | 'url';
+
+interface RecipeEditorModalProps {
+  mode: EditorStartMode;
+  existingRecipe?: Recipe | null;
+  collections: RecipeCollection[];
+  user: User;
+  currentMember: FamilyMember;
+  onClose: () => void;
+  onSaved: (recipeId: string) => void;
+}
+
+interface PendingScan {
+  id?: string; // existing mediaId if already saved
+  compressed?: CompressedImage; // new local compressed image
+}
+
+export function RecipeEditorModal({
+  mode,
+  existingRecipe,
+  collections,
+  user,
+  currentMember,
+  onClose,
+  onSaved,
+}: RecipeEditorModalProps) {
+  const [activeTab, setActiveTab] = useState<EditorStartMode>(
+    existingRecipe ? 'manual' : mode
+  );
+
+  // URL import state
+  const [importUrl, setImportUrl] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importNotice, setImportNotice] = useState('');
+
+  // Form fields
+  const [title, setTitle] = useState(existingRecipe?.title || '');
+  const [summary, setSummary] = useState(existingRecipe?.summary || '');
+  const [sourceName, setSourceName] = useState(existingRecipe?.sourceName || '');
+  const [sourceUrl, setSourceUrl] = useState(existingRecipe?.sourceUrl || '');
+  const [prepMinutes, setPrepMinutes] = useState(
+    existingRecipe ? String(existingRecipe.prepMinutes) : '15'
+  );
+  const [cookMinutes, setCookMinutes] = useState(
+    existingRecipe ? String(existingRecipe.cookMinutes) : '30'
+  );
+  const [servings, setServings] = useState(
+    existingRecipe ? String(existingRecipe.servings) : '4'
+  );
+  const [servingsLabel, setServingsLabel] = useState(
+    existingRecipe?.servingsLabel || 'servings'
+  );
+  const [ingredientsText, setIngredientsText] = useState(
+    existingRecipe?.ingredientsText || ''
+  );
+  const [steps, setSteps] = useState<string[]>(
+    existingRecipe && existingRecipe.steps.length > 0 ? existingRecipe.steps : ['']
+  );
+  const [tagsInput, setTagsInput] = useState(
+    existingRecipe ? existingRecipe.tags.join(', ') : ''
+  );
+  const [selectedCollections, setSelectedCollections] = useState<string[]>(
+    existingRecipe?.collections || []
+  );
+
+  // Hero photo state
+  const [heroImageUrl, setHeroImageUrl] = useState(existingRecipe?.heroImageUrl || '');
+  const [heroMediaId, setHeroMediaId] = useState(existingRecipe?.heroMediaId || '');
+  const [pendingHero, setPendingHero] = useState<CompressedImage | null>(null);
+
+  // Recipe card scan state
+  const [scans, setScans] = useState<PendingScan[]>(
+    (existingRecipe?.scanMediaIds || []).map((id) => ({ id }))
+  );
+  const [activeScanIdx, setActiveScanIdx] = useState(0);
+  const [scanZoom, setScanZoom] = useState(1);
+  const [scanRotation, setScanRotation] = useState(0);
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const parsedPreview = useMemo(
+    () => parseIngredientsText(ingredientsText),
+    [ingredientsText]
+  );
+  const parsedIngredientCount = parsedPreview.filter((l) => !l.isHeader).length;
+
+  const hasScanWorkspace = activeTab === 'scan' && scans.length > 0;
+
+  const handleHeroUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    try {
+      const compressed = await compressImageFile(file, 'hero');
+      setPendingHero(compressed);
+      setHeroImageUrl('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load photo.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleScanUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setError('');
+    try {
+      const remaining = Math.max(0, 10 - scans.length);
+      const toProcess = files.slice(0, remaining);
+      const newlyCompressed: PendingScan[] = [];
+      for (const f of toProcess) {
+        const compressed = await compressImageFile(f, 'scan');
+        newlyCompressed.push({ compressed });
+      }
+      setScans((prev) => {
+        const next = [...prev, ...newlyCompressed];
+        if (prev.length === 0) setActiveScanIdx(0);
+        return next;
+      });
+      setActiveTab('scan');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not process scan image.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleUrlImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importUrl.trim()) return;
+    setError('');
+    setImportNotice('');
+    setImporting(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/recipes/import-url', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ url: importUrl.trim() }),
+      });
+      const data = (await res.json()) as ImportedRecipeDraft & { error?: string };
+      if (!res.ok) {
+        setError(data.error || 'Could not import that URL.');
+        return;
+      }
+
+      if (data.title) setTitle(data.title);
+      if (data.summary) setSummary(data.summary);
+      if (data.sourceName) setSourceName(data.sourceName);
+      if (data.sourceUrl) setSourceUrl(data.sourceUrl);
+      if (data.prepMinutes) setPrepMinutes(String(data.prepMinutes));
+      if (data.cookMinutes) setCookMinutes(String(data.cookMinutes));
+      if (data.servings) setServings(String(data.servings));
+      if (data.servingsLabel) setServingsLabel(data.servingsLabel);
+      if (data.ingredientsText) setIngredientsText(data.ingredientsText);
+      if (data.steps && data.steps.length > 0) setSteps(data.steps);
+      if (data.tags && data.tags.length > 0) setTagsInput(data.tags.join(', '));
+      if (data.heroImageUrl) {
+        setHeroImageUrl(data.heroImageUrl);
+        setPendingHero(null);
+        setHeroMediaId('');
+      }
+      if (data.warning) {
+        setImportNotice(data.warning);
+      } else {
+        setImportNotice('Imported from URL—review and tweak anything before saving.');
+      }
+      setActiveTab('manual');
+    } catch {
+      setError('Network error while importing recipe URL.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleStepChange = (index: number, value: string) => {
+    setSteps((prev) => prev.map((s, i) => (i === index ? value : s)));
+  };
+
+  const handleAddStep = () => {
+    setSteps((prev) => [...prev, '']);
+  };
+
+  const handleRemoveStep = (index: number) => {
+    setSteps((prev) => (prev.length <= 1 ? [''] : prev.filter((_, i) => i !== index)));
+  };
+
+  const toggleCollection = (id: string) => {
+    setSelectedCollections((prev) =>
+      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
+    );
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    const cleanTitle = title.trim().slice(0, 140);
+    const cleanIngredients = ingredientsText.trim().slice(0, 12000);
+    const cleanSteps = steps
+      .map((s) => s.trim().slice(0, 2000))
+      .filter(Boolean)
+      .slice(0, 80);
+
+    if (!cleanTitle) {
+      setError('Please enter a recipe title.');
+      return;
+    }
+    if (!cleanIngredients) {
+      setError('Please enter at least one ingredient.');
+      return;
+    }
+    if (cleanSteps.length === 0) {
+      setError('Please enter at least one cooking step.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const now = new Date().toISOString();
+
+      // Upload hero dish photo if newly chosen
+      let finalHeroMediaId = heroMediaId;
+      let finalHeroImageUrl = heroImageUrl.trim().slice(0, 1000);
+      if (pendingHero) {
+        const mediaRef = await addDoc(collection(db, 'media'), {
+          kind: 'hero',
+          dataUrl: pendingHero.dataUrl,
+          mimeType: pendingHero.mimeType,
+          caption: pendingHero.caption,
+          uploadedBy: currentMember.uid,
+          createdAt: now,
+        });
+        finalHeroMediaId = mediaRef.id;
+        finalHeroImageUrl = '';
+        primeMediaCache(mediaRef.id, pendingHero.dataUrl);
+      }
+
+      // Upload any newly attached recipe card scans
+      const finalScanIds: string[] = [];
+      for (const scan of scans.slice(0, 10)) {
+        if (scan.id) {
+          finalScanIds.push(scan.id);
+        } else if (scan.compressed) {
+          const mediaRef = await addDoc(collection(db, 'media'), {
+            kind: 'scan',
+            dataUrl: scan.compressed.dataUrl,
+            mimeType: scan.compressed.mimeType,
+            caption: scan.compressed.caption,
+            uploadedBy: currentMember.uid,
+            createdAt: now,
+          });
+          finalScanIds.push(mediaRef.id);
+          primeMediaCache(mediaRef.id, scan.compressed.dataUrl);
+        }
+      }
+
+      const tags = Array.from(
+        new Set(
+          tagsInput
+            .split(',')
+            .map((t) => t.trim().toLowerCase().replace(/^#/, ''))
+            .filter((t) => t.length > 0 && t.length <= 40)
+        )
+      ).slice(0, 20);
+
+      const ingredientKeys = extractIngredientKeys(cleanIngredients);
+      const parsedPrep = Math.min(1440, Math.max(0, Number(prepMinutes) || 0));
+      const parsedCook = Math.min(2880, Math.max(0, Number(cookMinutes) || 0));
+      const parsedServings = Math.min(100, Math.max(1, Number(servings) || 4));
+
+      const basePayload = {
+        title: cleanTitle,
+        summary: summary.trim().slice(0, 400),
+        sourceName: sourceName.trim().slice(0, 100),
+        sourceUrl: sourceUrl.trim().slice(0, 500),
+        prepMinutes: parsedPrep,
+        cookMinutes: parsedCook,
+        servings: parsedServings,
+        servingsLabel: (servingsLabel.trim() || 'servings').slice(0, 40),
+        ingredientsText: cleanIngredients,
+        ingredientKeys,
+        steps: cleanSteps,
+        tags,
+        collections: selectedCollections.slice(0, 20),
+        heroImageUrl: finalHeroImageUrl,
+        heroMediaId: finalHeroMediaId,
+        scanMediaIds: finalScanIds,
+        updatedBy: currentMember.uid,
+        updatedByName: currentMember.displayName,
+        updatedAt: now,
+      };
+
+      if (existingRecipe) {
+        await updateDoc(doc(db, 'recipes', existingRecipe.id), basePayload);
+        onSaved(existingRecipe.id);
+      } else {
+        const docRef = await addDoc(collection(db, 'recipes'), {
+          ...basePayload,
+          createdBy: currentMember.uid,
+          createdByName: currentMember.displayName,
+          createdAt: now,
+        });
+        onSaved(docRef.id);
+      }
+    } catch (err) {
+      try {
+        handleFirestoreError(
+          err,
+          existingRecipe ? OperationType.UPDATE : OperationType.CREATE,
+          existingRecipe ? `recipes/${existingRecipe.id}` : 'recipes'
+        );
+      } catch {
+        setError('Could not save recipe. Please check your entries and try again.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const activeScan = scans[activeScanIdx];
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={existingRecipe ? `Edit ${existingRecipe.title}` : 'Add recipe'}
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-3 backdrop-blur-sm sm:p-5"
+    >
+      <div
+        className={`index-card flex max-h-[94vh] w-full flex-col overflow-hidden shadow-2xl ${
+          hasScanWorkspace ? 'max-w-7xl' : 'max-w-3xl'
+        }`}
+      >
+        {/* Modal Header */}
+        <header className="index-card-header flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <div>
+              <span className="block font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-herb">
+                {existingRecipe ? 'EDIT RECIPE CARD' : 'NEW 3×5 RECIPE CARD'}
+              </span>
+              <h2 className="font-serif text-2xl font-medium text-ink">
+                {existingRecipe ? existingRecipe.title : 'Write a Family Recipe Card'}
+              </h2>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {!existingRecipe && (
+              <div className="flex rounded-[4px] border border-paper-border bg-card-manila/80 p-0.5 font-mono text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('manual')}
+                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 transition ${
+                    activeTab === 'manual'
+                      ? 'bg-ink text-card-ivory'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <PenLine className="h-3.5 w-3.5" />
+                  Manual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('scan')}
+                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 transition ${
+                    activeTab === 'scan'
+                      ? 'bg-ink text-card-ivory'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <FileImage className="h-3.5 w-3.5" />
+                  Scan Card
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('url')}
+                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 transition ${
+                    activeTab === 'url'
+                      ? 'bg-ink text-card-ivory'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  Import URL
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close recipe editor"
+              className="rounded p-1.5 text-ink-muted hover:bg-card-manila hover:text-ink"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </header>
+
+        {/* URL Import Panel */}
+        {activeTab === 'url' && (
+          <div className="overflow-y-auto p-6 sm:p-8">
+            <h3 className="font-serif text-xl font-medium text-ink">
+              Import from a recipe website
+            </h3>
+            <p className="mt-1 text-sm text-ink-muted">
+              Paste a recipe link. We&apos;ll extract the title, ingredients, steps, times, and
+              photo so you can review and save it into your family cookbook.
+            </p>
+
+            <form onSubmit={handleUrlImport} className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <input
+                type="url"
+                required
+                value={importUrl}
+                onChange={(e) => setImportUrl(e.target.value)}
+                placeholder="https://example.com/recipes/roasted-chicken"
+                className="flex-1 rounded-lg border border-paper-border bg-paper-card px-4 py-3 text-sm text-ink placeholder:text-ink-subtle"
+              />
+              <button
+                type="submit"
+                disabled={importing}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-terracotta px-5 py-3 text-sm font-medium text-white transition hover:bg-terracotta-hover disabled:opacity-60"
+              >
+                {importing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Importing…
+                  </>
+                ) : (
+                  <>
+                    <Globe className="h-4 w-4" />
+                    Fetch Recipe
+                  </>
+                )}
+              </button>
+            </form>
+
+            {error && (
+              <p role="alert" className="mt-3 text-sm text-terracotta">
+                {error}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Scan Upload Empty State */}
+        {activeTab === 'scan' && scans.length === 0 && (
+          <div className="overflow-y-auto p-6 sm:p-10">
+            <div className="mx-auto max-w-lg rounded-2xl border-2 border-dashed border-paper-border bg-paper-card p-8 text-center">
+              <FileImage className="mx-auto h-10 w-10 text-herb" />
+              <h3 className="mt-3 font-serif text-xl font-medium text-ink">
+                Transcribe a handwritten card or cookbook page
+              </h3>
+              <p className="mt-2 text-sm text-ink-muted">
+                Upload one or more photos of your recipe card. We&apos;ll display the scan
+                side-by-side with the recipe form so you can transcribe it cleanly while keeping the
+                original scan attached forever.
+              </p>
+              <label className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-terracotta px-5 py-3 text-sm font-medium text-white transition hover:bg-terracotta-hover">
+                <Upload className="h-4 w-4" />
+                Choose Card Photo(s)
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleScanUpload}
+                  className="hidden"
+                />
+              </label>
+              {error && (
+                <p role="alert" className="mt-4 text-sm text-terracotta">
+                  {error}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Main Recipe Form (Standalone OR Side-by-Side with Scan) */}
+        {(activeTab === 'manual' || hasScanWorkspace) && (
+          <div
+            className={`grid min-h-0 flex-1 overflow-hidden ${
+              hasScanWorkspace ? 'lg:grid-cols-12' : ''
+            }`}
+          >
+            {/* Left Side-by-Side Scan Panel */}
+            {hasScanWorkspace && activeScan && (
+              <div className="flex flex-col border-b border-paper-border bg-[#211F1C] text-white lg:col-span-5 lg:border-b-0 lg:border-r">
+                <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 text-xs">
+                  <span className="font-medium text-[#E9E4DA]">
+                    Original Scan ({activeScanIdx + 1}/{scans.length})
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setScanZoom((z) => Math.max(0.6, z - 0.25))}
+                      aria-label="Zoom out scan"
+                      className="rounded p-1.5 hover:bg-white/15"
+                    >
+                      <ZoomOut className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setScanZoom((z) => Math.min(2.8, z + 0.25))}
+                      aria-label="Zoom in scan"
+                      className="rounded p-1.5 hover:bg-white/15"
+                    >
+                      <ZoomIn className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setScanRotation((r) => (r + 90) % 360)}
+                      aria-label="Rotate scan"
+                      className="rounded p-1.5 hover:bg-white/15"
+                    >
+                      <RotateCw className="h-3.5 w-3.5" />
+                    </button>
+                    <label
+                      title="Add another scan page"
+                      className="cursor-pointer rounded p-1.5 hover:bg-white/15"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handleScanUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex max-h-64 flex-1 items-center justify-center overflow-auto p-3 lg:max-h-none">
+                  <div
+                    style={{
+                      transform: `scale(${scanZoom}) rotate(${scanRotation}deg)`,
+                      transition: 'transform 150ms ease',
+                    }}
+                    className="origin-center"
+                  >
+                    {activeScan.compressed ? (
+                      <img
+                        src={activeScan.compressed.dataUrl}
+                        alt="Uploaded recipe card scan"
+                        className="max-h-[60vh] max-w-full rounded shadow-lg"
+                      />
+                    ) : (
+                      <MediaImage
+                        mediaId={activeScan.id}
+                        alt="Saved recipe card scan"
+                        className="max-h-[60vh] max-w-full rounded shadow-lg"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {scans.length > 1 && (
+                  <div className="flex items-center justify-center gap-1.5 border-t border-white/10 px-3 py-2">
+                    {scans.map((_, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          setActiveScanIdx(idx);
+                          setScanZoom(1);
+                          setScanRotation(0);
+                        }}
+                        className={`rounded px-2.5 py-1 text-xs ${
+                          idx === activeScanIdx
+                            ? 'bg-terracotta text-white'
+                            : 'bg-white/10 text-white/75 hover:bg-white/20'
+                        }`}
+                      >
+                        Page {idx + 1}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Right (or Full) Editable Recipe Form */}
+            <form
+              onSubmit={handleSave}
+              className={`flex min-h-0 flex-col overflow-hidden ${
+                hasScanWorkspace ? 'lg:col-span-7' : ''
+              }`}
+            >
+              <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+                {importNotice && (
+                  <div className="rounded-xl border border-herb/30 bg-herb-soft px-4 py-3 text-sm text-herb">
+                    {importNotice}
+                  </div>
+                )}
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-terracotta/40 bg-terracotta-soft px-4 py-3 text-sm text-terracotta"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                {/* Title & Source */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Recipe Title *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={140}
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="e.g., Grandma's Cast-Iron Chicken Pot Pie"
+                      className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3.5 py-2.5 text-base font-medium text-ink placeholder:text-ink-subtle"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      From / Source
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={sourceName}
+                      onChange={(e) => setSourceName(e.target.value)}
+                      placeholder="e.g., Mom, Uncle Joe, NYT Cooking"
+                      className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Source Link (optional)
+                    </label>
+                    <input
+                      type="url"
+                      maxLength={500}
+                      value={sourceUrl}
+                      onChange={(e) => setSourceUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                    />
+                  </div>
+                </div>
+
+                {/* Summary */}
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                    Short Summary (optional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={400}
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                    placeholder="One quick line on what makes this dish great."
+                    className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                  />
+                </div>
+
+                {/* Timing & Yield */}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Prep (min)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1440}
+                      value={prepMinutes}
+                      onChange={(e) => setPrepMinutes(e.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3 py-2 text-sm text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Cook (min)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={2880}
+                      value={cookMinutes}
+                      onChange={(e) => setCookMinutes(e.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3 py-2 text-sm text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Yield #
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={servings}
+                      onChange={(e) => setServings(e.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3 py-2 text-sm text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Yield Label
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={servingsLabel}
+                      onChange={(e) => setServingsLabel(e.target.value)}
+                      placeholder="servings, cookies"
+                      className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3 py-2 text-sm text-ink"
+                    />
+                  </div>
+                </div>
+
+                {/* Dish Photo + Attached Scans Strip */}
+                <div className="grid gap-4 rounded-xl border border-paper-border bg-paper-card p-4 sm:grid-cols-2">
+                  <div>
+                    <span className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Dish Photo
+                    </span>
+                    <div className="mt-2 flex items-center gap-3">
+                      {pendingHero ? (
+                        <img
+                          src={pendingHero.dataUrl}
+                          alt="Hero preview"
+                          className="h-14 w-20 rounded-lg border border-paper-border object-cover"
+                        />
+                      ) : heroMediaId || heroImageUrl ? (
+                        <MediaImage
+                          mediaId={heroMediaId || undefined}
+                          imageUrl={heroImageUrl || undefined}
+                          alt="Current dish photo"
+                          className="h-14 w-20 rounded-lg border border-paper-border object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-14 w-20 items-center justify-center rounded-lg border border-dashed border-paper-border bg-paper text-ink-subtle">
+                          <Camera className="h-5 w-5" />
+                        </div>
+                      )}
+                      <div className="flex flex-col gap-1">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-paper-border bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-ink">
+                          <Upload className="h-3.5 w-3.5" />
+                          Upload Photo
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleHeroUpload}
+                            className="hidden"
+                          />
+                        </label>
+                        {(pendingHero || heroMediaId || heroImageUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPendingHero(null);
+                              setHeroMediaId('');
+                              setHeroImageUrl('');
+                            }}
+                            className="text-left text-xs text-terracotta hover:underline"
+                          >
+                            Remove photo
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Recipe Card Scans ({scans.length})
+                    </span>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-paper-border bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-ink">
+                        <FileImage className="h-3.5 w-3.5 text-herb" />
+                        Attach Scan
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          onChange={handleScanUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      {scans.length > 0 && activeTab !== 'scan' && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('scan')}
+                          className="text-xs font-medium text-herb hover:underline"
+                        >
+                          Open side-by-side
+                        </button>
+                      )}
+                      {scans.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setScans([])}
+                          className="text-xs text-terracotta hover:underline"
+                        >
+                          Clear scans
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Ingredients Fast Text-Per-Line */}
+                <div>
+                  <div className="flex items-baseline justify-between">
+                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Ingredients (one per line) *
+                    </label>
+                    <span className="text-xs text-herb">
+                      {parsedIngredientCount} parsed · use{' '}
+                      <code className="rounded bg-paper-warm px-1">## Heading</code> for sections
+                    </span>
+                  </div>
+                  <textarea
+                    required
+                    rows={7}
+                    maxLength={12000}
+                    value={ingredientsText}
+                    onChange={(e) => setIngredientsText(e.target.value)}
+                    placeholder={`## For the filling\n1 1/2 cups all-purpose flour, sifted\n2 tbsp unsalted butter, melted\n3 cloves garlic, minced`}
+                    className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3.5 py-2.5 font-mono text-sm leading-relaxed text-ink placeholder:text-ink-subtle"
+                  />
+                </div>
+
+                {/* Preparation Steps */}
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Preparation Steps *
+                    </label>
+                    <span className="text-xs text-ink-subtle">
+                      Durations like &ldquo;20 minutes&rdquo; become clickable timers
+                    </span>
+                  </div>
+                  <div className="mt-2 space-y-2.5">
+                    {steps.map((step, idx) => (
+                      <div key={idx} className="flex items-start gap-2">
+                        <span className="mt-2.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-paper-warm text-xs font-semibold text-ink-muted">
+                          {idx + 1}
+                        </span>
+                        <textarea
+                          rows={2}
+                          maxLength={2000}
+                          value={step}
+                          onChange={(e) => handleStepChange(idx, e.target.value)}
+                          placeholder={`Describe step ${idx + 1}…`}
+                          className="flex-1 rounded-lg border border-paper-border bg-paper-card px-3 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveStep(idx)}
+                          aria-label={`Remove step ${idx + 1}`}
+                          className="mt-2 rounded p-1.5 text-ink-subtle hover:bg-paper-warm hover:text-terracotta"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddStep}
+                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-paper-border bg-paper-card px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Step
+                  </button>
+                </div>
+
+                {/* Collections & Tags */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Tags (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={tagsInput}
+                      onChange={(e) => setTagsInput(e.target.value)}
+                      placeholder="dinner, chicken, quick, holiday"
+                      className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                    />
+                  </div>
+
+                  {collections.length > 0 && (
+                    <div>
+                      <span className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                        Collections
+                      </span>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {collections.map((col) => {
+                          const active = selectedCollections.includes(col.id);
+                          return (
+                            <button
+                              key={col.id}
+                              type="button"
+                              onClick={() => toggleCollection(col.id)}
+                              className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                                active
+                                  ? 'bg-herb text-white'
+                                  : 'border border-paper-border bg-paper-card text-ink-muted hover:border-ink'
+                              }`}
+                            >
+                              {col.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Sticky Form Footer */}
+              <footer className="flex items-center justify-end gap-3 border-t border-paper-border bg-paper-card px-5 py-3.5">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-lg border border-paper-border px-4 py-2 text-sm font-medium text-ink-muted hover:text-ink"
+                >
+                  Cancel
+                </button>
+                <button
+                  id="save-recipe-submit"
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 rounded-lg bg-terracotta px-5 py-2 text-sm font-medium text-white transition hover:bg-terracotta-hover disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {saving
+                    ? 'Saving…'
+                    : existingRecipe
+                      ? 'Save Changes'
+                      : 'Save to Cookbook'}
+                </button>
+              </footer>
+            </form>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
