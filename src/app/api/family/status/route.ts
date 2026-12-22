@@ -1,13 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAdminDb, verifyRequestUser } from '@/lib/firebase-admin';
-import type { FamilyMember, FamilyStatus } from '@/lib/types';
+import { getAdminDb } from '@/lib/firebase-admin';
+import { getSessionMember, listMemberPasskeys } from '@/lib/passkey-session';
+import type { FamilyStatus } from '@/lib/types';
 
 export async function GET(request: Request) {
-  const user = await verifyRequestUser(request);
-  if (!user) {
-    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-  }
-
   try {
     const db = getAdminDb();
     const configSnap = await db.collection('familyConfig').doc('main').get();
@@ -25,9 +21,9 @@ export async function GET(request: Request) {
       cookbookName?: string;
       joinCode?: string;
     };
-    const memberSnap = await db.collection('familyMembers').doc(user.uid).get();
 
-    if (!memberSnap.exists) {
+    const session = await getSessionMember(request);
+    if (!session) {
       const status: FamilyStatus = {
         initialized: true,
         isMember: false,
@@ -36,14 +32,19 @@ export async function GET(request: Request) {
       return NextResponse.json(status);
     }
 
-    const membersAgg = await db.collection('familyMembers').count().get();
+    const [membersAgg, passkeys] = await Promise.all([
+      db.collection('familyMembers').count().get(),
+      listMemberPasskeys(session.member.uid),
+    ]);
+
     const status: FamilyStatus = {
       initialized: true,
       isMember: true,
       cookbookName: configData.cookbookName || 'Family Table',
-      member: memberSnap.data() as FamilyMember,
+      member: session.member,
       joinCode: configData.joinCode || '',
       memberCount: membersAgg.data().count,
+      passkeys,
     };
     return NextResponse.json(status);
   } catch (err) {

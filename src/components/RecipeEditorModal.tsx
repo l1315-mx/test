@@ -1,8 +1,6 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
-import type { User } from 'firebase/auth';
 import {
   Camera,
   FileCode,
@@ -18,11 +16,9 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { db, handleFirestoreError, OperationType } from '@/lib/firebase-client';
 import { compressImageFile, type CompressedImage } from '@/lib/image-compress';
-import { extractIngredientKeys, parseIngredientsText } from '@/lib/ingredients';
+import { parseIngredientsText } from '@/lib/ingredients';
 import type {
-  FamilyMember,
   ImportedRecipeDraft,
   Recipe,
   RecipeCollection,
@@ -35,10 +31,8 @@ interface RecipeEditorModalProps {
   mode: EditorStartMode;
   existingRecipe?: Recipe | null;
   collections: RecipeCollection[];
-  user: User;
-  currentMember: FamilyMember;
   onClose: () => void;
-  onSaved: (recipeId: string) => void;
+  onSaved: (recipeId: string) => Promise<void> | void;
 }
 
 interface PendingScan {
@@ -50,8 +44,6 @@ export function RecipeEditorModal({
   mode,
   existingRecipe,
   collections,
-  user,
-  currentMember,
   onClose,
   onSaved,
 }: RecipeEditorModalProps) {
@@ -188,13 +180,9 @@ export function RecipeEditorModal({
     setImportNotice('');
     setImporting(true);
     try {
-      const token = await user.getIdToken();
       const res = await fetch('/api/recipes/import-url', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: importUrl.trim() }),
       });
       const data = (await res.json()) as ImportedRecipeDraft & { error?: string };
@@ -219,13 +207,9 @@ export function RecipeEditorModal({
     setImportNotice('');
     setImporting(true);
     try {
-      const token = await user.getIdToken();
       const res = await fetch('/api/recipes/import-html', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           html: htmlContent,
           fileName,
@@ -287,6 +271,26 @@ export function RecipeEditorModal({
     );
   };
 
+  const uploadMedia = async (
+    kind: 'hero' | 'scan',
+    compressed: CompressedImage
+  ): Promise<string> => {
+    const res = await fetch('/api/media', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind,
+        dataUrl: compressed.dataUrl,
+        mimeType: compressed.mimeType,
+        caption: compressed.caption,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not upload image.');
+    primeMediaCache(data.id, compressed.dataUrl);
+    return data.id;
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -313,41 +317,19 @@ export function RecipeEditorModal({
 
     setSaving(true);
     try {
-      const now = new Date().toISOString();
-
-      // Upload hero dish photo if newly chosen
       let finalHeroMediaId = heroMediaId;
       let finalHeroImageUrl = heroImageUrl.trim().slice(0, 1000);
       if (pendingHero) {
-        const mediaRef = await addDoc(collection(db, 'media'), {
-          kind: 'hero',
-          dataUrl: pendingHero.dataUrl,
-          mimeType: pendingHero.mimeType,
-          caption: pendingHero.caption,
-          uploadedBy: currentMember.uid,
-          createdAt: now,
-        });
-        finalHeroMediaId = mediaRef.id;
+        finalHeroMediaId = await uploadMedia('hero', pendingHero);
         finalHeroImageUrl = '';
-        primeMediaCache(mediaRef.id, pendingHero.dataUrl);
       }
 
-      // Upload any newly attached recipe card scans
       const finalScanIds: string[] = [];
       for (const scan of scans.slice(0, 10)) {
         if (scan.id) {
           finalScanIds.push(scan.id);
         } else if (scan.compressed) {
-          const mediaRef = await addDoc(collection(db, 'media'), {
-            kind: 'scan',
-            dataUrl: scan.compressed.dataUrl,
-            mimeType: scan.compressed.mimeType,
-            caption: scan.compressed.caption,
-            uploadedBy: currentMember.uid,
-            createdAt: now,
-          });
-          finalScanIds.push(mediaRef.id);
-          primeMediaCache(mediaRef.id, scan.compressed.dataUrl);
+          finalScanIds.push(await uploadMedia('scan', scan.compressed));
         }
       }
 
@@ -360,55 +342,46 @@ export function RecipeEditorModal({
         )
       ).slice(0, 20);
 
-      const ingredientKeys = extractIngredientKeys(cleanIngredients);
-      const parsedPrep = Math.min(1440, Math.max(0, Number(prepMinutes) || 0));
-      const parsedCook = Math.min(2880, Math.max(0, Number(cookMinutes) || 0));
-      const parsedServings = Math.min(100, Math.max(1, Number(servings) || 4));
-
-      const basePayload = {
+      const payload = {
         title: cleanTitle,
         summary: summary.trim().slice(0, 400),
         sourceName: sourceName.trim().slice(0, 100),
         sourceUrl: sourceUrl.trim().slice(0, 500),
-        prepMinutes: parsedPrep,
-        cookMinutes: parsedCook,
-        servings: parsedServings,
+        prepMinutes: Math.min(1440, Math.max(0, Number(prepMinutes) || 0)),
+        cookMinutes: Math.min(2880, Math.max(0, Number(cookMinutes) || 0)),
+        servings: Math.min(100, Math.max(1, Number(servings) || 4)),
         servingsLabel: (servingsLabel.trim() || 'servings').slice(0, 40),
         ingredientsText: cleanIngredients,
-        ingredientKeys,
         steps: cleanSteps,
         tags,
         collections: selectedCollections.slice(0, 20),
         heroImageUrl: finalHeroImageUrl,
         heroMediaId: finalHeroMediaId,
         scanMediaIds: finalScanIds,
-        updatedBy: currentMember.uid,
-        updatedByName: currentMember.displayName,
-        updatedAt: now,
       };
 
-      if (existingRecipe) {
-        await updateDoc(doc(db, 'recipes', existingRecipe.id), basePayload);
-        onSaved(existingRecipe.id);
-      } else {
-        const docRef = await addDoc(collection(db, 'recipes'), {
-          ...basePayload,
-          createdBy: currentMember.uid,
-          createdByName: currentMember.displayName,
-          createdAt: now,
-        });
-        onSaved(docRef.id);
+      const url = existingRecipe
+        ? `/api/recipes/${encodeURIComponent(existingRecipe.id)}`
+        : '/api/recipes';
+      const method = existingRecipe ? 'PATCH' : 'POST';
+
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not save recipe.');
       }
+
+      await onSaved(data.id);
     } catch (err) {
-      try {
-        handleFirestoreError(
-          err,
-          existingRecipe ? OperationType.UPDATE : OperationType.CREATE,
-          existingRecipe ? `recipes/${existingRecipe.id}` : 'recipes'
-        );
-      } catch {
-        setError('Could not save recipe. Please check your entries and try again.');
-      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not save recipe. Please check your entries and try again.'
+      );
     } finally {
       setSaving(false);
     }

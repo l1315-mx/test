@@ -1,228 +1,57 @@
 rules_version = '2';
 
-// Assumed Data Model:
-// - Collection familyConfig (ID: 'main') -> server-only (Admin SDK): cookbookName (string <= 80), joinCode (string <= 40), founderUid (string <= 128), createdAt (string <= 40), updatedAt (string <= 40)
-// - Collection familyMembers (ID: uid) -> server-written (Admin SDK), PII-free discovery: uid (string <= 128), displayName (string <= 100), photoURL (string <= 500), role ('founder' | 'member'), joinedAt (string <= 40)
-// - Collection recipes (ID: auto) -> title (string 1..140), summary (string <= 400), sourceName (string <= 100), sourceUrl (string <= 500), prepMinutes (number 0..1440), cookMinutes (number 0..2880), servings (number 1..100), servingsLabel (string <= 40), ingredientsText (string 1..12000), ingredientKeys (list <= 80), steps (list 1..80), tags (list <= 20), collections (list <= 20), heroImageUrl (string <= 1000), heroMediaId (string <= 100), scanMediaIds (list <= 10), createdBy (string, immutable), createdByName (string, immutable), updatedBy (string == auth.uid), updatedByName (string <= 100), createdAt (string, immutable), updatedAt (string <= 40)
-// - Collection cookNotes (ID: auto) -> recipeId (string <= 128, must exist in recipes), text (string 1..2000), photoMediaId (string <= 100), authorId (string == auth.uid, immutable), authorName (string <= 100), authorPhotoURL (string <= 500), createdAt (string <= 40)
-// - Collection collections (ID: auto) -> name (string 1..60), description (string <= 200), createdBy (string == auth.uid, immutable), createdByName (string <= 100, immutable), createdAt (string <= 40, immutable)
-// - Collection media (ID: auto) -> kind ('hero' | 'scan' | 'note'), dataUrl (string 1..850000, data:image/), mimeType ('image/jpeg' | 'image/webp' | 'image/png'), caption (string <= 140), uploadedBy (string == auth.uid, immutable), createdAt (string <= 40)
+// Assumed Data Model (100% server-managed via Firebase Admin SDK behind verified WebAuthn Passkey sessions):
+// - Collection familyConfig (ID: 'main') -> cookbookName (string <= 80), joinCode (string <= 40), founderUid (string <= 128), createdAt (string <= 40), updatedAt (string <= 40)
+// - Collection familyMembers (ID: uid) -> uid (string <= 128), displayName (string <= 100), photoURL (string <= 500), role ('founder' | 'member'), joinedAt (string <= 40)
+// - Collection passkeys (ID: credentialId) -> id (string), uid (string), publicKeyBase64 (string), counter (number), transports (list), deviceType (string), backedUp (bool), label (string <= 60), createdAt (string), lastUsedAt (string)
+// - Collection webauthnChallenges (ID: challengeId) -> type ('registration' | 'authentication'), challenge (string), expiresAt (string), metadata
+// - Collection sessions (ID: sha256(token)) -> uid (string), credentialId (string), createdAt (string), expiresAt (string)
+// - Collection recipes (ID: auto) -> shared family recipes validated and authored via verified Next.js API routes
+// - Collection cookNotes (ID: auto) -> chronological family cooking notes validated via verified Next.js API routes (author-only deletion enforced server-side)
+// - Collection collections (ID: auto) -> custom recipe-box divider tabs validated via verified Next.js API routes
+// - Collection media (ID: auto) -> compressed dish photos, recipe card scans, and cook note photos validated via verified Next.js API routes
 //
-// Access Matrix (Private Family Cookbook — wiki-style editing among verified family members only):
-// - familyConfig: get/list/create/update/delete -> denied to all clients (Admin SDK only)
-// - familyMembers: get -> owner or verified family member; list -> verified family member (PII-free); create/update/delete -> denied to all clients (Admin SDK only after join-code verification)
-// - recipes: get/list -> verified family member; create -> verified family member (createdBy == uid && updatedBy == uid); update -> verified family member (updatedBy == uid, createdBy/createdByName/createdAt immutable); delete -> verified family member
-// - cookNotes: get/list -> verified family member; create -> verified family member (authorId == uid, parent recipe exists); update -> denied; delete -> verified family member who is authorId
-// - collections: get/list -> verified family member; create -> verified family member (createdBy == uid); update -> verified family member (createdBy/createdByName/createdAt immutable); delete -> verified family member
-// - media: get -> verified family member; list -> denied; create -> verified family member (uploadedBy == uid); update -> denied; delete -> verified family member who is uploadedBy
+// Access Matrix:
+// - All collections (familyConfig, familyMembers, passkeys, webauthnChallenges, sessions, recipes, cookNotes, collections, media) -> client get/list/create/update/delete strictly denied (`if false`); all reads and writes are authenticated via HttpOnly Passkey session cookies in server-side API routes using firebase-admin/firestore.
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAuthenticated() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
-    }
-
-    function isFamilyMember() {
-      return isAuthenticated()
-        && exists(/databases/$(database)/documents/familyMembers/$(request.auth.uid));
-    }
-
-    function hasRequiredFields(data, fields) {
-      return data.keys().hasAll(fields);
-    }
-
-    function hasOnlyAllowedFields(data, fields) {
-      return data.keys().hasOnly(fields);
-    }
-
-    function areImmutableFieldsUnchanged(fields) {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
-    }
-
-    function isNonEmptyString(val, maxLen) {
-      return val is string && val.size() >= 1 && val.size() <= maxLen;
-    }
-
-    function isOptionalString(val, maxLen) {
-      return val is string && val.size() <= maxLen;
-    }
-
-    function isOptionalHttpOrRelativeUrl(val, maxLen) {
-      return val is string
-        && val.size() <= maxLen
-        && (
-          val == ''
-          || val.matches('^https://.*')
-          || val.matches('^http://.*')
-          || val.matches('^/recipes/[a-zA-Z0-9._-]+$')
-        );
-    }
-
-    function isValidIsoTimestamp(val) {
-      return val is string
-        && val.size() >= 10
-        && val.size() <= 40
-        && val.matches('^\\d{4}-\\d{2}-\\d{2}T.*');
-    }
-
-    function isValidRecipe(data) {
-      return hasOnlyAllowedFields(data, [
-          'title', 'summary', 'sourceName', 'sourceUrl',
-          'prepMinutes', 'cookMinutes', 'servings', 'servingsLabel',
-          'ingredientsText', 'ingredientKeys', 'steps', 'tags', 'collections',
-          'heroImageUrl', 'heroMediaId', 'scanMediaIds',
-          'createdBy', 'createdByName', 'updatedBy', 'updatedByName',
-          'createdAt', 'updatedAt'
-        ])
-        && hasRequiredFields(data, [
-          'title', 'summary', 'sourceName', 'sourceUrl',
-          'prepMinutes', 'cookMinutes', 'servings', 'servingsLabel',
-          'ingredientsText', 'ingredientKeys', 'steps', 'tags', 'collections',
-          'heroImageUrl', 'heroMediaId', 'scanMediaIds',
-          'createdBy', 'createdByName', 'updatedBy', 'updatedByName',
-          'createdAt', 'updatedAt'
-        ])
-        && isNonEmptyString(data.title, 140)
-        && isOptionalString(data.summary, 400)
-        && isOptionalString(data.sourceName, 100)
-        && isOptionalHttpOrRelativeUrl(data.sourceUrl, 500)
-        && data.prepMinutes is number && data.prepMinutes >= 0 && data.prepMinutes <= 1440
-        && data.cookMinutes is number && data.cookMinutes >= 0 && data.cookMinutes <= 2880
-        && data.servings is number && data.servings >= 1 && data.servings <= 100
-        && isOptionalString(data.servingsLabel, 40)
-        && isNonEmptyString(data.ingredientsText, 12000)
-        && data.ingredientKeys is list && data.ingredientKeys.size() <= 80
-        && data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 80
-        && data.tags is list && data.tags.size() <= 20
-        && data.collections is list && data.collections.size() <= 20
-        && isOptionalHttpOrRelativeUrl(data.heroImageUrl, 1000)
-        && isOptionalString(data.heroMediaId, 100)
-        && data.scanMediaIds is list && data.scanMediaIds.size() <= 10
-        && isNonEmptyString(data.createdBy, 128)
-        && isNonEmptyString(data.createdByName, 100)
-        && isNonEmptyString(data.updatedBy, 128)
-        && isNonEmptyString(data.updatedByName, 100)
-        && isValidIsoTimestamp(data.createdAt)
-        && isValidIsoTimestamp(data.updatedAt);
-    }
-
-    function isValidCookNote(data) {
-      return hasOnlyAllowedFields(data, [
-          'recipeId', 'text', 'photoMediaId',
-          'authorId', 'authorName', 'authorPhotoURL', 'createdAt'
-        ])
-        && hasRequiredFields(data, [
-          'recipeId', 'text', 'photoMediaId',
-          'authorId', 'authorName', 'authorPhotoURL', 'createdAt'
-        ])
-        && isNonEmptyString(data.recipeId, 128)
-        && isNonEmptyString(data.text, 2000)
-        && isOptionalString(data.photoMediaId, 100)
-        && isNonEmptyString(data.authorId, 128)
-        && isNonEmptyString(data.authorName, 100)
-        && isOptionalHttpOrRelativeUrl(data.authorPhotoURL, 500)
-        && isValidIsoTimestamp(data.createdAt);
-    }
-
-    function isValidCollection(data) {
-      return hasOnlyAllowedFields(data, [
-          'name', 'description', 'createdBy', 'createdByName', 'createdAt'
-        ])
-        && hasRequiredFields(data, [
-          'name', 'description', 'createdBy', 'createdByName', 'createdAt'
-        ])
-        && isNonEmptyString(data.name, 60)
-        && isOptionalString(data.description, 200)
-        && isNonEmptyString(data.createdBy, 128)
-        && isNonEmptyString(data.createdByName, 100)
-        && isValidIsoTimestamp(data.createdAt);
-    }
-
-    function isValidMediaAsset(data) {
-      return hasOnlyAllowedFields(data, [
-          'kind', 'dataUrl', 'mimeType', 'caption', 'uploadedBy', 'createdAt'
-        ])
-        && hasRequiredFields(data, [
-          'kind', 'dataUrl', 'mimeType', 'caption', 'uploadedBy', 'createdAt'
-        ])
-        && data.kind is string
-        && (data.kind == 'hero' || data.kind == 'scan' || data.kind == 'note')
-        && data.dataUrl is string
-        && data.dataUrl.size() >= 20
-        && data.dataUrl.size() <= 850000
-        && data.dataUrl.matches('^data:image/(jpeg|webp|png);base64,.*')
-        && data.mimeType is string
-        && (data.mimeType == 'image/jpeg' || data.mimeType == 'image/webp' || data.mimeType == 'image/png')
-        && isOptionalString(data.caption, 140)
-        && isNonEmptyString(data.uploadedBy, 128)
-        && isValidIsoTimestamp(data.createdAt);
-    }
-
-    // Server-only configuration (holds secret join code)
     match /familyConfig/{configId} {
       allow read, write: if false;
     }
 
-    // Server-managed verified family membership (PII-free discovery)
     match /familyMembers/{memberId} {
-      allow get: if isOwner(memberId) || isFamilyMember();
-      allow list: if isFamilyMember();
-      allow write: if false;
+      allow read, write: if false;
     }
 
-    // Shared family recipes (wiki-style collaboration among verified family members)
+    match /passkeys/{credentialId} {
+      allow read, write: if false;
+    }
+
+    match /webauthnChallenges/{challengeId} {
+      allow read, write: if false;
+    }
+
+    match /sessions/{sessionHash} {
+      allow read, write: if false;
+    }
+
     match /recipes/{recipeId} {
-      allow get, list: if isFamilyMember();
-      allow create: if isFamilyMember()
-        && isValidRecipe(request.resource.data)
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.updatedBy == request.auth.uid;
-      allow update: if isFamilyMember()
-        && isValidRecipe(request.resource.data)
-        && request.resource.data.updatedBy == request.auth.uid
-        && areImmutableFieldsUnchanged(['createdBy', 'createdByName', 'createdAt']);
-      allow delete: if isFamilyMember();
+      allow read, write: if false;
     }
 
-    // Chronological family cook notes (immutable; only author can delete)
     match /cookNotes/{noteId} {
-      allow get, list: if isFamilyMember();
-      allow create: if isFamilyMember()
-        && isValidCookNote(request.resource.data)
-        && request.resource.data.authorId == request.auth.uid
-        && exists(/databases/$(database)/documents/recipes/$(request.resource.data.recipeId));
-      allow update: if false;
-      allow delete: if isFamilyMember() && resource.data.authorId == request.auth.uid;
+      allow read, write: if false;
     }
 
-    // Custom family recipe collections
     match /collections/{collectionId} {
-      allow get, list: if isFamilyMember();
-      allow create: if isFamilyMember()
-        && isValidCollection(request.resource.data)
-        && request.resource.data.createdBy == request.auth.uid;
-      allow update: if isFamilyMember()
-        && isValidCollection(request.resource.data)
-        && areImmutableFieldsUnchanged(['createdBy', 'createdByName', 'createdAt']);
-      allow delete: if isFamilyMember();
+      allow read, write: if false;
     }
 
-    // Uploaded images (dish hero photos, handwritten card scans, cook note photos)
     match /media/{mediaId} {
-      allow get: if isFamilyMember();
-      allow list: if false;
-      allow create: if isFamilyMember()
-        && isValidMediaAsset(request.resource.data)
-        && request.resource.data.uploadedBy == request.auth.uid;
-      allow update: if false;
-      allow delete: if isFamilyMember() && resource.data.uploadedBy == request.auth.uid;
+      allow read, write: if false;
     }
 
-    // Default deny for all other paths
     match /{document=**} {
       allow read, write: if false;
     }

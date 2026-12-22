@@ -1,16 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  orderBy,
-  query,
-  type Unsubscribe,
-} from 'firebase/firestore';
 import {
   BookOpen,
   Clock,
@@ -26,7 +16,6 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { auth, db, handleFirestoreError, OperationType } from '@/lib/firebase-client';
 import { playTimerChime } from '@/lib/timers';
 import type {
   ActiveTimer,
@@ -44,12 +33,9 @@ import { SettingsModal } from './SettingsModal';
 import { TimerBar } from './TimerBar';
 
 export function CookbookApp() {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(true);
   const [familyStatus, setFamilyStatus] = useState<FamilyStatus | null>(null);
-  const [loadingStatus, setLoadingStatus] = useState(false);
 
-  // Live family data (attached ONLY when signed in AND verified family member)
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [collections, setCollections] = useState<RecipeCollection[]>([]);
   const [cookNotes, setCookNotes] = useState<CookNote[]>([]);
@@ -76,122 +62,72 @@ export function CookbookApp() {
   // Floating kitchen timers
   const [timers, setTimers] = useState<ActiveTimer[]>([]);
 
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-
-      if (!nextUser) {
-        setFamilyStatus(null);
-        setRecipes([]);
-        setCollections([]);
-        setCookNotes([]);
-        setMembers([]);
-        setSelectedRecipeId(null);
+  const loadCookbookData = useCallback(async () => {
+    try {
+      const res = await fetch('/api/cookbook', { cache: 'no-store' });
+      if (res.status === 401) {
+        setFamilyStatus((prev) =>
+          prev ? { ...prev, isMember: false, member: undefined } : prev
+        );
         return;
       }
-
-      setLoadingStatus(true);
-      try {
-        const token = await nextUser.getIdToken();
-        const res = await fetch('/api/family/status', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (res.ok) {
-          const statusData = (await res.json()) as FamilyStatus;
-          setFamilyStatus(statusData);
-        } else {
-          setFamilyStatus({ initialized: true, isMember: false, cookbookName: 'Family Table' });
-        }
-      } catch {
-        setFamilyStatus({ initialized: true, isMember: false, cookbookName: 'Family Table' });
-      } finally {
-        setLoadingStatus(false);
+      if (!res.ok) {
+        setDataError('Could not load recipe cards right now.');
+        return;
       }
-    });
-
-    return () => unsub();
+      const data = (await res.json()) as {
+        recipes: Recipe[];
+        collections: RecipeCollection[];
+        cookNotes: CookNote[];
+        members: FamilyMember[];
+      };
+      setRecipes(data.recipes || []);
+      setCollections(data.collections || []);
+      setCookNotes(data.cookNotes || []);
+      setMembers(data.members || []);
+      setDataError('');
+    } catch {
+      setDataError('Could not load recipe cards right now.');
+    }
   }, []);
 
+  // Load initial Passkey session & cookbook status
   useEffect(() => {
-    if (!user || !familyStatus?.isMember) return;
-
-    const unsubs: Unsubscribe[] = [];
-    setDataError('');
-
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'recipes'), orderBy('updatedAt', 'desc')),
-        (snap) => {
-          setRecipes(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Recipe, 'id'>) })));
-        },
-        (err) => {
-          try {
-            handleFirestoreError(err, OperationType.LIST, 'recipes');
-          } catch {
-            setDataError('Could not load recipes right now.');
-          }
+    let cancelled = false;
+    fetch('/api/family/status', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: FamilyStatus | null) => {
+        if (cancelled) return;
+        setFamilyStatus(
+          data || { initialized: false, isMember: false, cookbookName: 'Family Table' }
+        );
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFamilyStatus({ initialized: false, isMember: false, cookbookName: 'Family Table' });
         }
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'collections'), orderBy('createdAt', 'asc')),
-        (snap) => {
-          setCollections(
-            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RecipeCollection, 'id'>) }))
-          );
-        },
-        (err) => {
-          try {
-            handleFirestoreError(err, OperationType.LIST, 'collections');
-          } catch {
-            // Non-blocking
-          }
-        }
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'cookNotes'), orderBy('createdAt', 'desc')),
-        (snap) => {
-          setCookNotes(
-            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CookNote, 'id'>) }))
-          );
-        },
-        (err) => {
-          try {
-            handleFirestoreError(err, OperationType.LIST, 'cookNotes');
-          } catch {
-            // Non-blocking
-          }
-        }
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'familyMembers'), orderBy('joinedAt', 'asc')),
-        (snap) => {
-          setMembers(snap.docs.map((d) => d.data() as FamilyMember));
-        },
-        (err) => {
-          try {
-            handleFirestoreError(err, OperationType.LIST, 'familyMembers');
-          } catch {
-            // Non-blocking
-          }
-        }
-      )
-    );
-
+      })
+      .finally(() => {
+        if (!cancelled) setStatusLoading(false);
+      });
     return () => {
-      unsubs.forEach((u) => u());
+      cancelled = true;
     };
-  }, [user, familyStatus?.isMember]);
+  }, []);
 
+  // Load cookbook data whenever verified passkey session is active (and refresh on window focus)
+  useEffect(() => {
+    if (!familyStatus?.isMember) return;
+    loadCookbookData();
+
+    const onFocus = () => {
+      loadCookbookData();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [familyStatus?.isMember, loadCookbookData]);
+
+  // Countdown tick for active kitchen timers
   useEffect(() => {
     const hasRunning = timers.some((t) => t.running && !t.finished);
     if (!hasRunning) return;
@@ -211,6 +147,24 @@ export function CookbookApp() {
 
     return () => clearInterval(interval);
   }, [timers]);
+
+  const handleSignOut = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    setRecipes([]);
+    setCollections([]);
+    setCookNotes([]);
+    setMembers([]);
+    setSelectedRecipeId(null);
+    setFamilyStatus((prev) =>
+      prev
+        ? {
+            initialized: prev.initialized,
+            isMember: false,
+            cookbookName: prev.cookbookName,
+          }
+        : { initialized: true, isMember: false, cookbookName: 'Family Table' }
+    );
+  };
 
   const handleStartTimer = useCallback(
     (seconds: number, label: string, recipeTitle: string) => {
@@ -336,16 +290,19 @@ export function CookbookApp() {
 
   const handleDeleteRecipe = async (recipe: Recipe) => {
     try {
-      await deleteDoc(doc(db, 'recipes', recipe.id));
+      const res = await fetch(`/api/recipes/${encodeURIComponent(recipe.id)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        setDataError('Could not delete recipe.');
+        return;
+      }
       if (selectedRecipeId === recipe.id) {
         setSelectedRecipeId(null);
       }
-    } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.DELETE, `recipes/${recipe.id}`);
-      } catch {
-        setDataError('Could not delete recipe.');
-      }
+      await loadCookbookData();
+    } catch {
+      setDataError('Could not delete recipe.');
     }
   };
 
@@ -355,7 +312,7 @@ export function CookbookApp() {
     );
   };
 
-  if (!authReady) {
+  if (statusLoading || !familyStatus) {
     return (
       <main className="flex min-h-screen items-center justify-center">
         <p className="font-mono text-xs uppercase tracking-[0.16em] text-ink-muted">
@@ -365,13 +322,13 @@ export function CookbookApp() {
     );
   }
 
-  if (!user || !familyStatus?.isMember || !familyStatus.member) {
+  if (!familyStatus.isMember || !familyStatus.member) {
     return (
       <AuthGate
-        user={user}
         status={familyStatus}
-        loadingStatus={loadingStatus}
-        onAuthenticatedStatus={(next) => setFamilyStatus(next)}
+        onAuthenticated={(next) => {
+          setFamilyStatus(next);
+        }}
       />
     );
   }
@@ -445,8 +402,8 @@ export function CookbookApp() {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              aria-label="Family settings and export"
-              title="Settings, join code & export"
+              aria-label="Family settings, passkeys, and export"
+              title="Settings, passkeys & export"
               className="rounded-[4px] border border-paper-border bg-card-ivory p-2 text-ink-muted transition hover:border-ink hover:text-ink"
             >
               <Settings className="h-4 w-4" />
@@ -454,7 +411,7 @@ export function CookbookApp() {
 
             <button
               type="button"
-              onClick={() => signOut(auth)}
+              onClick={handleSignOut}
               aria-label="Sign out"
               title={`Signed in as ${currentMember.displayName} — Sign out`}
               className="rounded-[4px] border border-paper-border bg-card-ivory p-2 text-ink-muted transition hover:border-ink hover:text-ink"
@@ -475,6 +432,7 @@ export function CookbookApp() {
           onBack={() => setSelectedRecipeId(null)}
           onEdit={(r) => setEditorState({ open: true, mode: 'manual', recipe: r })}
           onDelete={handleDeleteRecipe}
+          onRefresh={loadCookbookData}
           onStartTimer={handleStartTimer}
         />
       ) : (
@@ -539,7 +497,6 @@ export function CookbookApp() {
                 </div>
               </div>
 
-              {/* Expandable Ingredient-Based Filter */}
               {ingredientFilterOpen && (
                 <div className="mt-3 border-t border-paper-border pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -601,7 +558,6 @@ export function CookbookApp() {
                 </div>
               )}
 
-              {/* Active Ingredient Filter Pills */}
               {selectedIngredients.length > 0 && !ingredientFilterOpen && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-paper-border pt-2.5">
                   <span className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
@@ -679,7 +635,7 @@ export function CookbookApp() {
                 <Utensils className="mx-auto h-8 w-8 text-ink-subtle" />
                 <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">
                   {recipes.length === 0
-                    ? 'Write your first 3×5 recipe card manually, scan a handwritten card to transcribe, or import from a website.'
+                    ? 'Write your first 3×5 recipe card manually, scan a handwritten card to transcribe, or import from a website or HTML file.'
                     : 'Try clearing a filter or switching divider tabs.'}
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-2.5">
@@ -722,10 +678,7 @@ export function CookbookApp() {
               </div>
             </div>
           ) : (
-            <section
-              aria-label="Family recipe cards"
-              className="mt-6 grid gap-6 md:grid-cols-2"
-            >
+            <section aria-label="Family recipe cards" className="mt-6 grid gap-6 md:grid-cols-2">
               {filteredRecipes.map((recipe, idx) => {
                 const totalMins = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
                 const cardNo = String(idx + 1).padStart(3, '0');
@@ -745,10 +698,9 @@ export function CookbookApp() {
                     }}
                     className="index-card group flex cursor-pointer flex-col overflow-hidden transition duration-200 hover:-translate-y-1 hover:shadow-card-hover"
                   >
-                    {/* Classic unruled top header strip above crimson double rule */}
                     <div className="index-card-header px-5 pb-3 pt-3.5">
                       <div className="flex items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-subtle">
-                        <span className="truncate text-herb font-bold">
+                        <span className="truncate font-bold text-herb">
                           FROM: {recipe.sourceName || 'FAMILY KITCHEN'}
                         </span>
                         <div className="flex shrink-0 items-center gap-2">
@@ -767,11 +719,9 @@ export function CookbookApp() {
                       </h2>
                     </div>
 
-                    {/* Pale-blue ruled 3x5 note card body */}
                     <div className="index-card-ruled-compact flex flex-1 flex-col justify-between px-5 pb-4 pt-3.5">
                       <div className="flex items-start gap-4">
                         <div className="min-w-0 flex-1">
-                          {/* Typewriter time & yield line */}
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                             {totalMins > 0 && (
                               <span className="inline-flex items-center gap-1">
@@ -798,7 +748,6 @@ export function CookbookApp() {
                           )}
                         </div>
 
-                        {/* Clipped Polaroid/Snapshot Dish Photo */}
                         {(recipe.heroImageUrl || recipe.heroMediaId) && (
                           <div className="card-photo-frame w-28 shrink-0 rotate-1 transition duration-200 group-hover:rotate-0 sm:w-32">
                             <div className="aspect-[4/3] overflow-hidden bg-paper-warm">
@@ -813,7 +762,6 @@ export function CookbookApp() {
                         )}
                       </div>
 
-                      {/* Bottom ruled line: Tags & Open cue */}
                       <div className="mt-3 flex items-center justify-between gap-2 pt-1 font-mono text-[11px] text-ink-subtle">
                         <div className="flex flex-wrap gap-x-2 gap-y-0.5 truncate">
                           {recipe.tags.slice(0, 3).map((tag) => (
@@ -839,11 +787,10 @@ export function CookbookApp() {
           mode={editorState.mode}
           existingRecipe={editorState.recipe}
           collections={collections}
-          user={user}
-          currentMember={currentMember}
           onClose={() => setEditorState({ open: false, mode: 'manual', recipe: null })}
-          onSaved={(savedId) => {
+          onSaved={async (savedId) => {
             setEditorState({ open: false, mode: 'manual', recipe: null });
+            await loadCookbookData();
             setSelectedRecipeId(savedId);
           }}
         />
@@ -851,7 +798,6 @@ export function CookbookApp() {
 
       {settingsOpen && (
         <SettingsModal
-          user={user}
           status={familyStatus}
           members={members}
           recipes={recipes}
@@ -860,6 +806,7 @@ export function CookbookApp() {
           onUpdatedStatus={(partial) =>
             setFamilyStatus((prev) => (prev ? { ...prev, ...partial } : prev))
           }
+          onRefresh={loadCookbookData}
           onClose={() => setSettingsOpen(false)}
         />
       )}

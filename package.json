@@ -10,8 +10,9 @@
     "lint:rules": "eslint firestore.rules"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "cheerio": "^1.0.0",
-    "firebase": "^11.6.1",
     "firebase-admin": "^13.2.0",
     "lucide-react": "^0.503.0",
     "next": "^15.3.1",

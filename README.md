@@ -1,10 +1,10 @@
 # Family Table — Private Family Cookbook
 
-A crisp, practical family recipe repository built with Next.js (App Router), TypeScript, Tailwind CSS, Firebase Auth, and Firestore.
+A crisp, practical 3×5 note-card family recipe repository built with Next.js (App Router), TypeScript, Tailwind CSS, WebAuthn Passkeys, and Firestore.
 
 ## Features
 
-- **Private Family Access:** Google Sign-In gated by a shared family join code (verified server-side with timing-safe comparison; rotate anytime in Settings).
+- **Private Family Access with Passkeys:** Passwordless WebAuthn Passkeys (Touch ID, Face ID, Windows Hello, 1Password, iCloud Keychain, or hardware keys) paired with a shared family join code (rotate anytime in Settings) and multi-device passkey management.
 - **Three Ways to Add Recipes:**
   - **Manual Form:** Fast text-per-line ingredients (supporting `## Section` headers), structured preparation steps, timing, yield, tags, collections, and dish photo upload.
   - **Handwritten Card / Cookbook Scan Transcription:** Upload one or more recipe card photos and transcribe side-by-side with zoom and rotation controls; original scans stay permanently attached.

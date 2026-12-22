@@ -1,47 +1,49 @@
 'use client';
 
 import { useState } from 'react';
-import { addDoc, collection, deleteDoc, doc } from 'firebase/firestore';
-import type { User } from 'firebase/auth';
+import { startRegistration } from '@simplewebauthn/browser';
 import {
   Check,
   Copy,
   Download,
+  Fingerprint,
   FolderPlus,
   KeyRound,
+  Loader2,
+  Plus,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
 import { exportCookbookJson, exportCookbookMarkdown } from '@/lib/export-cookbook';
-import { db, handleFirestoreError, OperationType } from '@/lib/firebase-client';
 import type {
   CookNote,
   FamilyMember,
   FamilyStatus,
+  PasskeyInfo,
   Recipe,
   RecipeCollection,
 } from '@/lib/types';
 
 interface SettingsModalProps {
-  user: User;
   status: FamilyStatus;
   members: FamilyMember[];
   recipes: Recipe[];
   collections: RecipeCollection[];
   cookNotes: CookNote[];
   onUpdatedStatus: (partial: Partial<FamilyStatus>) => void;
+  onRefresh: () => Promise<void>;
   onClose: () => void;
 }
 
 export function SettingsModal({
-  user,
   status,
   members,
   recipes,
   collections,
   cookNotes,
   onUpdatedStatus,
+  onRefresh,
   onClose,
 }: SettingsModalProps) {
   const [cookbookName, setCookbookName] = useState(status.cookbookName);
@@ -56,19 +58,21 @@ export function SettingsModal({
   const [newColDesc, setNewColDesc] = useState('');
   const [savingCol, setSavingCol] = useState(false);
 
+  // Passkey device management
+  const [passkeys, setPasskeys] = useState<PasskeyInfo[]>(status.passkeys || []);
+  const [deviceLabel, setDeviceLabel] = useState('');
+  const [addingPasskey, setAddingPasskey] = useState(false);
+  const [passkeyMessage, setPasskeyMessage] = useState('');
+
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setSettingsError('');
     setSettingsSaved(false);
     setSavingSettings(true);
     try {
-      const token = await user.getIdToken();
       const res = await fetch('/api/family/settings', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           cookbookName: cookbookName.trim(),
           joinCode: joinCode.trim(),
@@ -102,44 +106,122 @@ export function SettingsModal({
     }
   };
 
+  const handleAddPasskey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSettingsError('');
+    setPasskeyMessage('');
+    setAddingPasskey(true);
+    try {
+      const optRes = await fetch('/api/auth/passkey/register/options', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'add',
+          label: deviceLabel.trim() || 'Additional Device',
+        }),
+      });
+      const optData = await optRes.json();
+      if (!optRes.ok) {
+        setSettingsError(optData.error || 'Could not start passkey registration.');
+        return;
+      }
+
+      const attestation = await startRegistration({ optionsJSON: optData.options });
+
+      const verifyRes = await fetch('/api/auth/passkey/register/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeId: optData.challengeId,
+          response: attestation,
+        }),
+      });
+      const verifyData = await verifyRes.json();
+      if (!verifyRes.ok) {
+        setSettingsError(verifyData.error || 'Could not save new passkey.');
+        return;
+      }
+
+      const updated = (verifyData.passkeys || []) as PasskeyInfo[];
+      setPasskeys(updated);
+      onUpdatedStatus({ passkeys: updated });
+      setDeviceLabel('');
+      setPasskeyMessage('New passkey added to your profile.');
+    } catch (err) {
+      if (err instanceof Error && err.name === 'NotAllowedError') {
+        setSettingsError('Passkey creation was cancelled.');
+      } else {
+        setSettingsError(err instanceof Error ? err.message : 'Could not add passkey.');
+      }
+    } finally {
+      setAddingPasskey(false);
+    }
+  };
+
+  const handleRemovePasskey = async (pk: PasskeyInfo) => {
+    if (!window.confirm(`Remove passkey "${pk.label}"?`)) return;
+    setSettingsError('');
+    setPasskeyMessage('');
+    try {
+      const res = await fetch(`/api/auth/passkey/${encodeURIComponent(pk.id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSettingsError(data.error || 'Could not remove passkey.');
+        return;
+      }
+      const updated = (data.passkeys || []) as PasskeyInfo[];
+      setPasskeys(updated);
+      onUpdatedStatus({ passkeys: updated });
+    } catch {
+      setSettingsError('Network error while removing passkey.');
+    }
+  };
+
   const handleCreateCollection = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = newColName.trim().slice(0, 60);
-    if (!cleanName || !status.member) return;
+    if (!cleanName) return;
     setSavingCol(true);
     try {
-      await addDoc(collection(db, 'collections'), {
-        name: cleanName,
-        description: newColDesc.trim().slice(0, 200),
-        createdBy: status.member.uid,
-        createdByName: status.member.displayName,
-        createdAt: new Date().toISOString(),
+      const res = await fetch('/api/collections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: cleanName,
+          description: newColDesc.trim().slice(0, 200),
+        }),
       });
+      if (!res.ok) {
+        setSettingsError('Could not create divider tab.');
+        return;
+      }
       setNewColName('');
       setNewColDesc('');
-    } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.CREATE, 'collections');
-      } catch {
-        setSettingsError('Could not create collection.');
-      }
+      await onRefresh();
+    } catch {
+      setSettingsError('Could not create divider tab.');
     } finally {
       setSavingCol(false);
     }
   };
 
   const handleDeleteCollection = async (col: RecipeCollection) => {
-    if (!window.confirm(`Remove the "${col.name}" collection? Recipes themselves will be kept.`)) {
+    if (!window.confirm(`Remove the "${col.name}" divider tab? Recipes themselves will be kept.`)) {
       return;
     }
     try {
-      await deleteDoc(doc(db, 'collections', col.id));
-    } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.DELETE, `collections/${col.id}`);
-      } catch {
-        setSettingsError('Could not remove collection.');
+      const res = await fetch(`/api/collections/${encodeURIComponent(col.id)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        setSettingsError('Could not remove divider tab.');
+        return;
       }
+      await onRefresh();
+    } catch {
+      setSettingsError('Could not remove divider tab.');
     }
   };
 
@@ -157,7 +239,7 @@ export function SettingsModal({
               RECIPE BOX ADMINISTRATION
             </span>
             <h2 className="font-serif text-2xl font-medium text-ink">
-              Family Settings &amp; Export
+              Family Settings, Passkeys &amp; Export
             </h2>
           </div>
           <button
@@ -171,23 +253,32 @@ export function SettingsModal({
         </header>
 
         <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">
+          {settingsError && (
+            <p
+              role="alert"
+              className="rounded-[4px] border border-terracotta/40 bg-terracotta-soft px-3.5 py-2.5 text-sm text-terracotta"
+            >
+              {settingsError}
+            </p>
+          )}
+
           {/* Cookbook Title & Join Code */}
           <section>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-herb">
+            <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
               <KeyRound className="h-4 w-4" />
-              Cookbook &amp; Family Join Code
+              Recipe Box &amp; Family Join Code
             </div>
 
             <form onSubmit={handleSaveSettings} className="mt-3 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-ink">Cookbook Name</label>
+                <label className="block text-sm font-medium text-ink">Recipe Box Name</label>
                 <input
                   type="text"
                   required
                   maxLength={80}
                   value={cookbookName}
                   onChange={(e) => setCookbookName(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-paper-border bg-paper-card px-3.5 py-2 text-sm text-ink"
+                  className="mt-1 w-full rounded-[4px] border border-paper-border bg-white px-3.5 py-2 text-sm text-ink"
                 />
               </div>
 
@@ -203,12 +294,12 @@ export function SettingsModal({
                     maxLength={40}
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value)}
-                    className="flex-1 rounded-lg border border-paper-border bg-paper-card px-3.5 py-2 font-mono text-sm text-ink"
+                    className="flex-1 rounded-[4px] border border-paper-border bg-white px-3.5 py-2 font-mono text-sm text-ink"
                   />
                   <button
                     type="button"
                     onClick={handleCopyCode}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-paper-border bg-paper-card px-3.5 py-2 text-xs font-medium text-ink hover:border-ink"
+                    className="inline-flex items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila/70 px-3.5 py-2 font-mono text-xs font-bold text-ink hover:border-ink"
                   >
                     {copiedCode ? (
                       <>
@@ -224,36 +315,108 @@ export function SettingsModal({
                   </button>
                 </div>
                 <p className="mt-1 text-xs text-ink-muted">
-                  Share this code with relatives so they can join after signing in with Google.
+                  Share this code with relatives so they can register a passkey and join.
                 </p>
               </div>
-
-              {settingsError && (
-                <p role="alert" className="text-sm text-terracotta">
-                  {settingsError}
-                </p>
-              )}
 
               <div className="flex items-center gap-3">
                 <button
                   type="submit"
                   disabled={savingSettings}
-                  className="rounded-lg bg-ink px-4 py-2 text-xs font-medium text-paper transition hover:bg-terracotta disabled:opacity-60"
+                  className="rounded-[4px] bg-ink px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider text-card-ivory transition hover:bg-terracotta disabled:opacity-60"
                 >
                   {savingSettings ? 'Saving…' : 'Save Settings'}
                 </button>
                 {settingsSaved && (
-                  <span className="text-xs font-medium text-herb">Saved!</span>
+                  <span className="font-mono text-xs font-bold text-herb">Saved!</span>
                 )}
               </div>
             </form>
           </section>
 
+          {/* Passkeys & Devices */}
+          <section className="border-t border-paper-border pt-6">
+            <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
+              <Fingerprint className="h-4 w-4" />
+              Your Passkeys ({passkeys.length})
+            </div>
+            <p className="mt-1 text-xs text-ink-muted">
+              Add a backup passkey on another device or password manager so you can sign in anywhere.
+            </p>
+
+            <form onSubmit={handleAddPasskey} className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <input
+                type="text"
+                maxLength={60}
+                value={deviceLabel}
+                onChange={(e) => setDeviceLabel(e.target.value)}
+                placeholder="Device label (e.g., Kitchen iPad, iPhone)"
+                className="flex-1 rounded-[4px] border border-paper-border bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+              />
+              <button
+                type="submit"
+                disabled={addingPasskey}
+                className="inline-flex items-center justify-center gap-1.5 rounded-[4px] bg-herb px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider text-white transition hover:bg-herb-hover disabled:opacity-50"
+              >
+                {addingPasskey ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Adding…
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Passkey
+                  </>
+                )}
+              </button>
+            </form>
+
+            {passkeyMessage && (
+              <p className="mt-2 font-mono text-xs font-bold text-herb">{passkeyMessage}</p>
+            )}
+
+            <ul className="mt-3 divide-y divide-paper-border rounded-[4px] border border-paper-border bg-white">
+              {passkeys.map((pk) => (
+                <li key={pk.id} className="flex items-center justify-between px-4 py-3 text-sm">
+                  <div>
+                    <p className="font-medium text-ink">
+                      {pk.label}{' '}
+                      {pk.backedUp && (
+                        <span className="ml-1.5 rounded bg-herb-soft px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-herb">
+                          Synced
+                        </span>
+                      )}
+                    </p>
+                    <p className="font-mono text-[11px] text-ink-subtle">
+                      Added {new Date(pk.createdAt).toLocaleDateString()} · Last used{' '}
+                      {new Date(pk.lastUsedAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={passkeys.length <= 1}
+                    onClick={() => handleRemovePasskey(pk)}
+                    title={
+                      passkeys.length <= 1
+                        ? 'Add another passkey before removing your last one'
+                        : `Remove ${pk.label}`
+                    }
+                    aria-label={`Remove passkey ${pk.label}`}
+                    className="rounded p-1.5 text-ink-subtle hover:bg-card-manila hover:text-terracotta disabled:opacity-30"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+
           {/* Custom Collections */}
           <section className="border-t border-paper-border pt-6">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-herb">
+            <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
               <FolderPlus className="h-4 w-4" />
-              Collections &amp; Mini-Cookbooks
+              Divider Tabs &amp; Collections
             </div>
 
             <form
@@ -265,23 +428,23 @@ export function SettingsModal({
                 maxLength={60}
                 value={newColName}
                 onChange={(e) => setNewColName(e.target.value)}
-                placeholder="Collection name (e.g., Thanksgiving)"
-                className="flex-1 rounded-lg border border-paper-border bg-paper-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                placeholder="Tab name (e.g., Thanksgiving)"
+                className="flex-1 rounded-[4px] border border-paper-border bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
               />
               <input
                 type="text"
                 maxLength={200}
                 value={newColDesc}
                 onChange={(e) => setNewColDesc(e.target.value)}
-                placeholder="Short description (optional)"
-                className="flex-1 rounded-lg border border-paper-border bg-paper-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                placeholder="Short note (optional)"
+                className="flex-1 rounded-[4px] border border-paper-border bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
               />
               <button
                 type="submit"
                 disabled={savingCol || !newColName.trim()}
-                className="rounded-lg bg-terracotta px-4 py-2 text-xs font-medium text-white transition hover:bg-terracotta-hover disabled:opacity-50"
+                className="rounded-[4px] bg-terracotta px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider text-white transition hover:bg-terracotta-hover disabled:opacity-50"
               >
-                Add
+                Add Tab
               </button>
             </form>
 
@@ -289,7 +452,7 @@ export function SettingsModal({
               {collections.map((col) => (
                 <li
                   key={col.id}
-                  className="flex items-center justify-between rounded-xl border border-paper-border bg-paper-card px-3.5 py-2.5"
+                  className="flex items-center justify-between rounded-[4px] border border-paper-border bg-white px-3.5 py-2.5"
                 >
                   <div>
                     <p className="text-sm font-medium text-ink">{col.name}</p>
@@ -301,27 +464,27 @@ export function SettingsModal({
                     type="button"
                     onClick={() => handleDeleteCollection(col)}
                     aria-label={`Delete collection ${col.name}`}
-                    className="rounded p-1.5 text-ink-subtle hover:bg-paper-warm hover:text-terracotta"
+                    className="rounded p-1.5 text-ink-subtle hover:bg-card-manila hover:text-terracotta"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </li>
               ))}
               {collections.length === 0 && (
-                <li className="text-xs italic text-ink-subtle">No collections yet.</li>
+                <li className="text-xs italic text-ink-subtle">No divider tabs yet.</li>
               )}
             </ul>
           </section>
 
           {/* Export / Backup */}
           <section className="border-t border-paper-border pt-6">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-herb">
+            <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
               <Download className="h-4 w-4" />
-              Download &amp; Backup Your Cookbook
+              Download &amp; Backup Your Recipe Box
             </div>
             <p className="mt-1.5 text-sm text-ink-muted">
-              Keep an offline copy of all {recipes.length} recipes, collections, and cook notes
-              anytime.
+              Keep an offline copy of all {recipes.length} recipe cards, divider tabs, and cook
+              notes anytime.
             </p>
             <div className="mt-3 flex flex-wrap gap-3">
               <button
@@ -329,17 +492,17 @@ export function SettingsModal({
                 onClick={() =>
                   exportCookbookMarkdown(status.cookbookName, recipes, collections, cookNotes)
                 }
-                className="inline-flex items-center gap-2 rounded-lg border border-paper-border bg-paper-card px-4 py-2.5 text-sm font-medium text-ink transition hover:border-ink"
+                className="inline-flex items-center gap-2 rounded-[4px] border border-paper-border bg-white px-4 py-2.5 font-mono text-xs font-bold text-ink transition hover:border-ink"
               >
                 <Download className="h-4 w-4 text-terracotta" />
-                Export Markdown Cookbook (.md)
+                Export Markdown (.md)
               </button>
               <button
                 type="button"
                 onClick={() =>
                   exportCookbookJson(status.cookbookName, recipes, collections, cookNotes)
                 }
-                className="inline-flex items-center gap-2 rounded-lg border border-paper-border bg-paper-card px-4 py-2.5 text-sm font-medium text-ink transition hover:border-ink"
+                className="inline-flex items-center gap-2 rounded-[4px] border border-paper-border bg-white px-4 py-2.5 font-mono text-xs font-bold text-ink transition hover:border-ink"
               >
                 <Download className="h-4 w-4 text-herb" />
                 Export Full Backup (.json)
@@ -349,20 +512,20 @@ export function SettingsModal({
 
           {/* Family Members */}
           <section className="border-t border-paper-border pt-6">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-herb">
+            <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
               <Users className="h-4 w-4" />
               Family Members ({members.length})
             </div>
-            <ul className="mt-3 divide-y divide-paper-border rounded-xl border border-paper-border bg-paper-card">
+            <ul className="mt-3 divide-y divide-paper-border rounded-[4px] border border-paper-border bg-white">
               {members.map((m) => (
                 <li key={m.uid} className="flex items-center justify-between px-4 py-3 text-sm">
                   <div>
                     <p className="font-medium text-ink">{m.displayName}</p>
-                    <p className="text-xs text-ink-muted">
+                    <p className="font-mono text-[11px] text-ink-muted">
                       Joined {new Date(m.joinedAt).toLocaleDateString()}
                     </p>
                   </div>
-                  <span className="rounded-full bg-paper-warm px-2.5 py-0.5 text-xs font-medium capitalize text-ink-muted">
+                  <span className="rounded bg-card-manila px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase text-ink-muted">
                     {m.role}
                   </span>
                 </li>

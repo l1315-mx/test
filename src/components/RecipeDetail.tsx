@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { addDoc, collection, deleteDoc, doc } from 'firebase/firestore';
 import {
   ArrowLeft,
   Camera,
@@ -23,7 +22,6 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { db, handleFirestoreError, OperationType } from '@/lib/firebase-client';
 import { compressImageFile } from '@/lib/image-compress';
 import { formatScaledIngredient, parseIngredientsText } from '@/lib/ingredients';
 import { parseStepTimers } from '@/lib/timers';
@@ -39,6 +37,7 @@ interface RecipeDetailProps {
   onBack: () => void;
   onEdit: (recipe: Recipe) => void;
   onDelete: (recipe: Recipe) => void;
+  onRefresh: () => Promise<void>;
   onStartTimer: (seconds: number, label: string, recipeTitle: string) => void;
 }
 
@@ -50,6 +49,7 @@ export function RecipeDetail({
   onBack,
   onEdit,
   onDelete,
+  onRefresh,
   onStartTimer,
 }: RecipeDetailProps) {
   const [targetServings, setTargetServings] = useState<number>(recipe.servings || 4);
@@ -118,36 +118,45 @@ export function RecipeDetail({
     try {
       let photoMediaId = '';
       if (notePhotoPreview) {
-        const mediaRef = await addDoc(collection(db, 'media'), {
-          kind: 'note',
-          dataUrl: notePhotoPreview.dataUrl,
-          mimeType: notePhotoPreview.mimeType,
-          caption: notePhotoPreview.caption,
-          uploadedBy: currentMember.uid,
-          createdAt: new Date().toISOString(),
+        const mediaRes = await fetch('/api/media', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind: 'note',
+            dataUrl: notePhotoPreview.dataUrl,
+            mimeType: notePhotoPreview.mimeType,
+            caption: notePhotoPreview.caption,
+          }),
         });
-        photoMediaId = mediaRef.id;
+        const mediaData = await mediaRes.json();
+        if (!mediaRes.ok) {
+          throw new Error(mediaData.error || 'Could not upload note photo.');
+        }
+        photoMediaId = mediaData.id;
         primeMediaCache(photoMediaId, notePhotoPreview.dataUrl);
       }
 
-      await addDoc(collection(db, 'cookNotes'), {
-        recipeId: recipe.id,
-        text: trimmed.slice(0, 2000),
-        photoMediaId,
-        authorId: currentMember.uid,
-        authorName: currentMember.displayName,
-        authorPhotoURL: currentMember.photoURL || '',
-        createdAt: new Date().toISOString(),
+      const noteRes = await fetch('/api/cook-notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipeId: recipe.id,
+          text: trimmed.slice(0, 2000),
+          photoMediaId,
+        }),
       });
+      if (!noteRes.ok) {
+        const errData = await noteRes.json().catch(() => ({}));
+        throw new Error(errData.error || 'Could not post cook note.');
+      }
 
       setNoteText('');
       setNotePhotoPreview(null);
+      await onRefresh();
     } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.CREATE, 'cookNotes');
-      } catch {
-        setNoteError('Could not save cook note. Please try again.');
-      }
+      setNoteError(
+        err instanceof Error ? err.message : 'Could not save cook note. Please try again.'
+      );
     } finally {
       setSavingNote(false);
     }
@@ -155,13 +164,16 @@ export function RecipeDetail({
 
   const handleDeleteNote = async (noteId: string) => {
     try {
-      await deleteDoc(doc(db, 'cookNotes', noteId));
-    } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.DELETE, `cookNotes/${noteId}`);
-      } catch {
+      const res = await fetch(`/api/cook-notes/${encodeURIComponent(noteId)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
         setNoteError('Could not delete note.');
+        return;
       }
+      await onRefresh();
+    } catch {
+      setNoteError('Could not delete note.');
     }
   };
 

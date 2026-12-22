@@ -1,19 +1,14 @@
 import { NextResponse } from 'next/server';
-import { getAdminDb, verifyRequestUser } from '@/lib/firebase-admin';
+import { getAdminDb } from '@/lib/firebase-admin';
+import { getSessionMember } from '@/lib/passkey-session';
 
 export async function PATCH(request: Request) {
-  const user = await verifyRequestUser(request);
-  if (!user) {
-    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  const session = await getSessionMember(request);
+  if (!session) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
 
   try {
-    const db = getAdminDb();
-    const memberSnap = await db.collection('familyMembers').doc(user.uid).get();
-    if (!memberSnap.exists) {
-      return NextResponse.json({ error: 'Family membership required.' }, { status: 403 });
-    }
-
     const body = (await request.json()) as {
       cookbookName?: string;
       joinCode?: string;
@@ -45,6 +40,7 @@ export async function PATCH(request: Request) {
       updates.joinCode = code;
     }
 
+    const db = getAdminDb();
     const configRef = db.collection('familyConfig').doc('main');
     await configRef.update(updates);
     const updatedSnap = await configRef.get();

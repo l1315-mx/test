@@ -6,6 +6,15 @@ export interface FamilyMember {
   joinedAt: string;
 }
 
+export interface PasskeyInfo {
+  id: string;
+  label: string;
+  deviceType: string;
+  backedUp: boolean;
+  createdAt: string;
+  lastUsedAt: string;
+}
+
 export interface FamilyStatus {
   initialized: boolean;
   isMember: boolean;
@@ -13,6 +22,7 @@ export interface FamilyStatus {
   member?: FamilyMember;
   joinCode?: string;
   memberCount?: number;
+  passkeys?: PasskeyInfo[];
 }
 
 export interface Recipe {

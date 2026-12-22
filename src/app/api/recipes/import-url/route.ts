@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAdminDb, verifyRequestUser } from '@/lib/firebase-admin';
+import { getSessionMember } from '@/lib/passkey-session';
 import { parseRecipeFromHtml } from '@/lib/recipe-html-parser';
 import type { ImportedRecipeDraft } from '@/lib/types';
 
@@ -31,15 +31,9 @@ function isBlockedHostname(hostname: string): boolean {
 }
 
 export async function POST(request: Request) {
-  const user = await verifyRequestUser(request);
-  if (!user) {
+  const session = await getSessionMember(request);
+  if (!session) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-  }
-
-  const db = getAdminDb();
-  const memberSnap = await db.collection('familyMembers').doc(user.uid).get();
-  if (!memberSnap.exists) {
-    return NextResponse.json({ error: 'Family membership required.' }, { status: 403 });
   }
 
   let parsedUrl: URL;
