@@ -210,12 +210,14 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
       <div className="grid w-full items-center gap-10 lg:grid-cols-12 lg:gap-12">
         {/* Left: Material 3 × 3x5 Auth Card */}
         <div className="lg:col-span-6">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-m3-primary-container px-4 py-1.5 text-xs font-semibold text-m3-on-primary-container shadow-sm">
-            <BookOpen className="h-3.5 w-3.5 text-m3-primary" />
+          <div className="mb-4 inline-flex items-center gap-2.5 rounded-full bg-m3-primary-container px-4 py-1.5 text-xs font-bold text-m3-on-primary-container shadow-sm">
+            <span className="m3-shape-scallop flex h-6 w-6 items-center justify-center bg-m3-primary text-white">
+              <BookOpen className="h-3.5 w-3.5" />
+            </span>
             3×5 Family Recipe Box
           </div>
 
-          <h1 className="text-4xl font-semibold tracking-tight text-ink sm:text-5xl sm:leading-[1.12]">
+          <h1 className="m3-display text-4xl text-ink sm:text-5xl">
             {status.initialized
               ? status.cookbookName
               : 'Every family recipe card, neat and ready to cook.'}
@@ -247,13 +249,13 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
 
           {/* Setup Card (first-time initialization) */}
           {!status.initialized ? (
-            <div className="index-card animate-card-enter mt-6 overflow-hidden !rounded-[24px] shadow-stack">
+            <div className="index-card animate-card-enter mt-6 overflow-hidden !rounded-[32px] shadow-stack">
               <div className="index-card-header px-6 pb-4 pt-5">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-m3-primary">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-m3-primary">
                   <Sparkles className="h-3.5 w-3.5" />
                   First-Time Setup · Passkey Protected
                 </span>
-                <p className="mt-1 text-xl font-semibold tracking-tight text-ink">
+                <p className="m3-headline mt-1 text-xl text-ink">
                   Start your private family recipe box
                 </p>
               </div>

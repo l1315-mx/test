@@ -44,18 +44,18 @@ export function CookSummaryModal({
       aria-label="Family cook totals and summaries"
       className="no-print animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm"
     >
-      <div className="index-card animate-modal-enter flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden !rounded-[28px] shadow-2xl">
+      <div className="index-card animate-modal-enter flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden !rounded-[32px] shadow-2xl">
         {/* Material 3 Expressive Dialog Header */}
         <header className="index-card-header flex items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-m3-primary-container text-m3-primary">
+          <div className="flex items-center gap-3.5">
+            <span className="m3-shape-scallop flex h-12 w-12 shrink-0 items-center justify-center bg-m3-tertiary-container text-m3-tertiary">
               <BarChart3 className="h-5 w-5" />
             </span>
             <div>
-              <span className="block text-xs font-medium text-m3-primary">
+              <span className="block text-xs font-bold text-m3-tertiary">
                 {cookbookName} · Kitchen log
               </span>
-              <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+              <h2 className="m3-display text-xl text-ink sm:text-2xl">
                 Cook Totals &amp; Summaries
               </h2>
             </div>
@@ -71,52 +71,52 @@ export function CookSummaryModal({
         </header>
 
         <div className="flex-1 space-y-7 overflow-y-auto px-6 py-6">
-          {/* Top Family KPI Tiles */}
+          {/* Top Family KPI Tiles (M3 Expressive Tonal Containers) */}
           <section aria-label="Overall family cook totals" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl bg-m3-primary-container/65 p-4">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-m3-on-primary-container/80">
+            <div className="rounded-[24px] bg-m3-primary-container/75 p-4">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-m3-on-primary-container/80">
                 <Flame className="h-3.5 w-3.5 text-m3-primary" />
                 Total Cooks
               </span>
-              <p className="mt-1 font-mono text-2xl font-bold text-m3-on-primary-container">
+              <p className="mt-1 font-mono text-3xl font-bold text-m3-on-primary-container">
                 {summary.totalCooks}
               </p>
             </div>
 
-            <div className="rounded-2xl bg-m3-surface-container p-4">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-                <Utensils className="h-3.5 w-3.5 text-m3-primary" />
+            <div className="rounded-[24px] bg-m3-secondary-container/70 p-4">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-m3-on-secondary-container/80">
+                <Utensils className="h-3.5 w-3.5 text-m3-secondary" />
                 Recipes Cooked
               </span>
-              <p className="mt-1 font-mono text-2xl font-bold text-ink">
+              <p className="mt-1 font-mono text-3xl font-bold text-m3-on-secondary-container">
                 {summary.recipesCookedCount}
-                <span className="text-sm font-medium text-ink-subtle">
+                <span className="text-sm font-medium opacity-70">
                   /{summary.totalRecipesCount}
                 </span>
               </p>
             </div>
 
-            <div className="rounded-2xl bg-m3-surface-container p-4">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+            <div className="rounded-[24px] bg-m3-tertiary-container/80 p-4">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-m3-on-tertiary-container/80">
                 <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
                 Avg Rating
               </span>
-              <p className="mt-1 font-mono text-2xl font-bold text-ink">
+              <p className="mt-1 font-mono text-3xl font-bold text-m3-on-tertiary-container">
                 {summary.averageRating !== null ? summary.averageRating.toFixed(1) : '—'}
                 {summary.ratedCount > 0 && (
-                  <span className="ml-1 text-xs font-normal text-ink-subtle">
+                  <span className="ml-1 text-xs font-medium opacity-70">
                     ({summary.ratedCount})
                   </span>
                 )}
               </p>
             </div>
 
-            <div className="rounded-2xl bg-herb-soft/75 p-4">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-herb">
+            <div className="rounded-[24px] bg-herb-soft/80 p-4">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-herb">
                 <ThumbsUp className="h-3.5 w-3.5" />
                 Make Again
               </span>
-              <p className="mt-1 font-mono text-2xl font-bold text-herb">
+              <p className="mt-1 font-mono text-3xl font-bold text-herb">
                 {summary.wouldMakeAgainPct !== null ? `${summary.wouldMakeAgainPct}%` : '—'}
               </p>
             </div>

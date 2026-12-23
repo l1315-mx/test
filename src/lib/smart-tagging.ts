@@ -76,7 +76,7 @@ export const RECIPE_CATEGORIES: RecipeCategoryMeta[] = [
     shortLabel: 'Appetizers',
     primaryTag: 'appetizer',
     description: 'Dips, finger foods, party bites, and snacks',
-    badgeClass: 'bg-violet-50 text-violet-900',
+    badgeClass: 'bg-m3-tertiary-container text-m3-on-tertiary-container',
   },
   {
     id: 'sauces',

@@ -34,15 +34,15 @@ export function TimerBar({
         return (
           <div
             key={timer.id}
-            className={`animate-slide-up overflow-hidden rounded-[20px] border shadow-editorial transition-colors duration-200 ease-m3 ${
+            className={`animate-slide-up overflow-hidden rounded-[24px] border shadow-toolbar transition-colors duration-200 ease-m3 ${
               timer.finished
                 ? 'animate-pulse border-transparent bg-m3-error text-white'
                 : 'border-paper-border bg-white text-ink'
             }`}
           >
-            <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-xs font-medium opacity-80">
+                <div className="flex items-center gap-1.5 text-xs font-semibold opacity-80">
                   {timer.finished ? (
                     <BellRing className="h-3.5 w-3.5 shrink-0" />
                   ) : (
@@ -51,7 +51,7 @@ export function TimerBar({
                   <span className="truncate">{timer.recipeTitle}</span>
                 </div>
                 <div className="mt-0.5 flex items-baseline gap-2">
-                  <span className="font-mono text-xl font-semibold tracking-tight tabular-nums">
+                  <span className="font-mono text-2xl font-bold tracking-tight tabular-nums">
                     {timer.finished ? 'Done!' : formatCountdown(timer.remainingSeconds)}
                   </span>
                   <span className="truncate text-xs opacity-75">{timer.label}</span>
@@ -65,7 +65,11 @@ export function TimerBar({
                       type="button"
                       onClick={() => onToggle(timer.id)}
                       aria-label={timer.running ? 'Pause timer' : 'Resume timer'}
-                      className="m3-btn rounded-full bg-m3-primary-container p-2 text-m3-on-primary-container"
+                      className={`m3-btn p-2.5 ${
+                        timer.running
+                          ? 'rounded-[12px] bg-m3-primary text-white'
+                          : 'rounded-full bg-m3-primary-container text-m3-on-primary-container'
+                      }`}
                     >
                       {timer.running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                     </button>
@@ -74,7 +78,7 @@ export function TimerBar({
                       onClick={() => onAddMinute(timer.id)}
                       title="Add 1 minute"
                       aria-label="Add 1 minute"
-                      className="m3-btn rounded-full px-2 py-1 font-mono text-xs font-semibold text-ink-muted hover:bg-m3-surface-container-high hover:text-ink"
+                      className="m3-btn rounded-full bg-m3-surface-container px-2.5 py-1.5 font-mono text-xs font-bold text-ink hover:bg-m3-surface-container-high"
                     >
                       <Plus className="inline h-3 w-3" />1m
                     </button>
@@ -109,13 +113,15 @@ export function TimerBar({
               </div>
             </div>
 
-            {/* Material 3 Linear Progress Indicator */}
+            {/* M3 Expressive Wavy Progress Indicator */}
             {!timer.finished && (
-              <div className="h-1 w-full bg-m3-primary-container">
-                <div
-                  style={{ width: `${pct}%` }}
-                  className="h-full bg-m3-primary transition-[width] duration-1000 ease-linear"
-                />
+              <div className="bg-m3-surface-container px-4 pb-2.5 pt-1">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-m3-primary-container/60">
+                  <div
+                    style={{ width: `${pct}%` }}
+                    className="m3-wavy-bar-light transition-[width] duration-1000 ease-linear"
+                  />
+                </div>
               </div>
             )}
           </div>

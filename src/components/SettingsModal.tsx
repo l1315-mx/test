@@ -294,13 +294,13 @@ export function SettingsModal({
       aria-label="Family cookbook settings"
       className="no-print animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm"
     >
-      <div className="index-card animate-modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden !rounded-[28px] shadow-2xl">
+      <div className="index-card animate-modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden !rounded-[32px] shadow-2xl">
         <header className="index-card-header flex items-center justify-between px-6 py-4">
           <div>
-            <span className="block text-xs font-medium text-m3-primary">
+            <span className="block text-xs font-bold text-m3-primary">
               Recipe box administration
             </span>
-            <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+            <h2 className="m3-display text-xl text-ink sm:text-2xl">
               Family Settings, Passkeys &amp; Export
             </h2>
           </div>

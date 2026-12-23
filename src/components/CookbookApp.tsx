@@ -896,37 +896,37 @@ export function CookbookApp() {
                 setSelectedRecipeId(recipe.id);
               }
             }}
-            className="index-card animate-card-enter group flex cursor-pointer flex-col overflow-hidden transition-all duration-300 ease-m3-emphasized hover:-translate-y-1 hover:shadow-card-hover active:scale-[0.99]"
+            className="index-card animate-card-enter group flex cursor-pointer flex-col overflow-hidden transition-all duration-300 ease-m3-spatial hover:-translate-y-1.5 hover:shadow-card-hover active:scale-[0.985]"
           >
             <div className="index-card-header px-5 pb-3.5 pt-4">
               <div className="flex items-center justify-between gap-2 text-xs text-ink-subtle">
-                <span className="truncate font-medium text-m3-primary">
+                <span className="truncate font-semibold text-m3-primary">
                   From {recipe.sourceName || 'Family Kitchen'}
                 </span>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {showCategoryBadge && category && category.id !== 'other' && (
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${category.badgeClass}`}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${category.badgeClass}`}
                     >
                       {category.shortLabel}
                     </span>
                   )}
                   {isPendingLocal && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-m3-primary-container px-2 py-0.5 text-[11px] font-medium text-m3-on-primary-container">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-m3-primary-container px-2 py-0.5 text-[11px] font-semibold text-m3-on-primary-container">
                       Pending sync
                     </span>
                   )}
                   {recipe.scanMediaIds.length > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-2 py-0.5 text-[11px] font-medium text-herb">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-2 py-0.5 text-[11px] font-semibold text-herb">
                       <FileImage className="h-3 w-3" />
                       Scan
                     </span>
                   )}
-                  <span className="font-mono text-[11px] text-ink-subtle">#{cardNo}</span>
+                  <span className="font-mono text-[11px] font-medium text-ink-subtle">#{cardNo}</span>
                 </div>
               </div>
 
-              <h2 className="mt-1.5 line-clamp-1 text-xl font-semibold tracking-tight text-ink transition-colors duration-200 group-hover:text-m3-primary">
+              <h2 className="m3-headline mt-1.5 line-clamp-1 text-xl text-ink transition-colors duration-200 group-hover:text-m3-primary">
                 {recipe.title}
               </h2>
             </div>
@@ -934,19 +934,19 @@ export function CookbookApp() {
             <div className="index-card-ruled-compact flex flex-1 flex-col justify-between px-5 pb-4 pt-3.5">
               <div className="flex items-start gap-4">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-ink-muted">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-muted">
                     {totalMins > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2 py-0.5 font-mono text-[11px] text-ink">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-m3-surface-container px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
                         <Clock className="h-3 w-3 text-m3-primary" />
                         {totalMins} min
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2 py-0.5 font-mono text-[11px] text-ink">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-m3-surface-container px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
                       <Users className="h-3 w-3 text-herb" />
                       {recipe.servings} {recipe.servingsLabel || 'serv.'}
                     </span>
                     {stats && stats.totalCooks > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 font-mono text-[11px] font-bold text-amber-900">
                         {stats.averageRating !== null ? (
                           <>
                             <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
@@ -977,12 +977,12 @@ export function CookbookApp() {
 
                 {(recipe.heroImageUrl || recipe.heroMediaId) && (
                   <div className="card-photo-frame w-28 shrink-0 sm:w-32">
-                    <div className="aspect-[4/3] overflow-hidden rounded-[10px] bg-paper-warm">
+                    <div className="aspect-[4/3] overflow-hidden rounded-[14px] bg-paper-warm">
                       <MediaImage
                         mediaId={recipe.heroMediaId || undefined}
                         imageUrl={recipe.heroImageUrl || undefined}
                         alt={recipe.title}
-                        className="h-full w-full object-cover transition-transform duration-300 ease-m3-emphasized group-hover:scale-[1.05]"
+                        className="h-full w-full object-cover transition-transform duration-500 ease-m3-spatial group-hover:scale-[1.07]"
                       />
                     </div>
                   </div>
@@ -1000,17 +1000,17 @@ export function CookbookApp() {
                         setActiveTag((prev) => (prev === tag ? '' : tag));
                       }}
                       title={`Filter by #${tag}`}
-                      className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${
+                      className={`m3-btn rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                         activeTag.toLowerCase() === tag.toLowerCase()
-                          ? 'bg-m3-primary text-white font-medium'
-                          : 'bg-m3-surface-container-low text-ink-muted hover:bg-m3-primary-container hover:text-m3-on-primary-container'
+                          ? 'bg-m3-primary text-white font-semibold'
+                          : 'bg-m3-surface-container text-ink-muted hover:bg-m3-primary-container hover:text-m3-on-primary-container'
                       }`}
                     >
                       #{tag}
                     </button>
                   ))}
                 </div>
-                <span className="shrink-0 font-semibold text-m3-primary opacity-90 transition-all duration-200 ease-m3 group-hover:translate-x-0.5 group-hover:opacity-100">
+                <span className="shrink-0 font-bold text-m3-primary opacity-90 transition-transform duration-200 ease-m3-spatial group-hover:translate-x-1 group-hover:opacity-100">
                   Open →
                 </span>
               </div>
@@ -1023,22 +1023,23 @@ export function CookbookApp() {
 
   return (
     <div className="min-h-screen text-ink">
-      {/* Material 3 Top App Bar */}
+      {/* Material 3 Expressive Top App Bar */}
       <header
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
-        className="no-print sticky top-0 z-30 border-b border-paper-border/80 bg-m3-surface-container/95 backdrop-blur-md"
+        className="no-print sticky top-0 z-30 border-b border-paper-border/80 bg-m3-surface-container/92 backdrop-blur-lg"
       >
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <button
             type="button"
             onClick={() => setSelectedRecipeId(null)}
-            className="m3-btn group flex items-center gap-3 rounded-2xl pr-2.5 text-left"
+            className="m3-btn group flex items-center gap-3 rounded-full pr-3 text-left"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-m3-primary-container text-m3-primary shadow-sm transition-transform duration-200 ease-m3 group-hover:scale-105">
+            {/* M3 Expressive 10-Petal Scalloped Brand Emblem */}
+            <span className="m3-shape-scallop flex h-11 w-11 shrink-0 items-center justify-center bg-m3-primary-container text-m3-primary shadow-sm group-hover:rotate-12 group-hover:scale-110">
               <BookOpen className="h-5 w-5" />
             </span>
             <div>
-              <span className="block text-lg font-semibold tracking-tight leading-none text-ink sm:text-xl">
+              <span className="m3-display block text-xl text-ink sm:text-[22px]">
                 {familyStatus.cookbookName}
               </span>
               <span className="mt-1 flex items-center gap-2 text-xs font-medium text-ink-subtle">
@@ -1046,13 +1047,13 @@ export function CookbookApp() {
                   {recipes.length} {recipes.length === 1 ? 'recipe card' : 'recipe cards'}
                 </span>
                 {isOffline && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-m3-error-container px-2 py-0.5 text-[11px] font-medium text-m3-on-error-container">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-m3-error-container px-2 py-0.5 text-[11px] font-semibold text-m3-on-error-container">
                     <WifiOff className="h-3 w-3" />
                     Offline
                   </span>
                 )}
                 {pendingSyncCount > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-2 py-0.5 text-[11px] font-medium text-herb">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-2 py-0.5 text-[11px] font-semibold text-herb">
                     <CloudUpload className="h-3 w-3" />
                     {pendingSyncCount} pending
                   </span>
@@ -1061,14 +1062,14 @@ export function CookbookApp() {
             </div>
           </button>
 
-          {/* Compact Mobile Cook Summary Button (keeps bottom nav strictly 3 items) */}
+          {/* Compact Mobile Cook Summary Button (M3 Expressive Tertiary Pill) */}
           <button
             type="button"
             onClick={() => setSummaryOpen(true)}
             aria-label="Open family cook totals and summaries"
-            className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-medium text-ink shadow-card hover:bg-m3-surface-container-high md:hidden"
+            className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-m3-tertiary-container px-3.5 py-2 text-xs font-bold text-m3-on-tertiary-container shadow-card hover:brightness-95 md:hidden"
           >
-            <BarChart3 className="h-4 w-4 text-m3-primary" />
+            <BarChart3 className="h-4 w-4 text-m3-tertiary" />
             <span>{totalFamilyCooks > 0 ? `${totalFamilyCooks} cooks` : 'Summary'}</span>
           </button>
 
@@ -1077,77 +1078,79 @@ export function CookbookApp() {
               id="add-recipe-btn"
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'manual', recipe: null })}
-              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-m3-primary px-4 py-2 text-sm font-medium text-white shadow-card hover:bg-m3-primary-hover hover:shadow-card-hover"
+              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-m3-primary px-4 py-2.5 text-sm font-bold text-white shadow-card hover:bg-m3-primary-hover hover:shadow-card-hover"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 stroke-[2.5]" />
               <span>New Card</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setEditorState({ open: true, mode: 'scan', recipe: null })}
-              title="Transcribe a handwritten recipe card scan"
-              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-medium text-ink shadow-card hover:bg-m3-surface-container-high"
-            >
-              <FileImage className="h-4 w-4 text-herb" />
-              <span>Scan</span>
-            </button>
+            {/* M3 Expressive Connected Import Button Group */}
+            <div className="m3-connected-group" role="group" aria-label="Import recipes">
+              <button
+                type="button"
+                onClick={() => setEditorState({ open: true, mode: 'scan', recipe: null })}
+                title="Transcribe a handwritten recipe card scan"
+                className="m3-connected-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-m3-surface-container-high"
+              >
+                <FileImage className="h-3.5 w-3.5 text-herb" />
+                <span>Scan</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setEditorState({ open: true, mode: 'url', recipe: null })}
-              title="Import from a recipe website URL"
-              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-medium text-ink shadow-card hover:bg-m3-surface-container-high"
-            >
-              <Globe className="h-4 w-4 text-m3-primary" />
-              <span>URL</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setEditorState({ open: true, mode: 'url', recipe: null })}
+                title="Import from a recipe website URL"
+                className="m3-connected-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-m3-surface-container-high"
+              >
+                <Globe className="h-3.5 w-3.5 text-m3-primary" />
+                <span>URL</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setEditorState({ open: true, mode: 'social', recipe: null })}
-              title="Import from YouTube, TikTok, Instagram, Facebook, Pinterest, Reddit, or pasted caption"
-              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-medium text-ink shadow-card hover:bg-m3-surface-container-high"
-            >
-              <Video className="h-4 w-4 text-m3-primary" />
-              <span>Social</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setEditorState({ open: true, mode: 'social', recipe: null })}
+                title="Import from YouTube, TikTok, Instagram, Facebook, Pinterest, Reddit, or pasted caption"
+                className="m3-connected-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-m3-surface-container-high"
+              >
+                <Video className="h-3.5 w-3.5 text-m3-tertiary" />
+                <span>Social</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setEditorState({ open: true, mode: 'html', recipe: null })}
-              title="Import a folder of HTML recipes, HTML file(s), or pasted HTML"
-              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-medium text-ink shadow-card hover:bg-m3-surface-container-high"
-            >
-              <FileCode className="h-4 w-4 text-herb" />
-              <span>HTML</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setEditorState({ open: true, mode: 'html', recipe: null })}
+                title="Import a folder of HTML recipes, HTML file(s), or pasted HTML"
+                className="m3-connected-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-m3-surface-container-high"
+              >
+                <FileCode className="h-3.5 w-3.5 text-herb" />
+                <span>HTML</span>
+              </button>
+            </div>
 
+            {/* M3 Expressive Tertiary Tonal Summary Pill */}
             <button
               type="button"
               onClick={() => setSummaryOpen(true)}
               title="View family cook totals, ratings, and summaries"
-              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-m3-secondary-container px-3.5 py-2 text-sm font-medium text-m3-on-secondary-container shadow-card hover:brightness-95"
+              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-m3-tertiary-container px-4 py-2.5 text-xs font-bold text-m3-on-tertiary-container shadow-card hover:brightness-95"
             >
-              <BarChart3 className="h-4 w-4" />
-              <span>Cook Summary</span>
+              <BarChart3 className="h-4 w-4 text-m3-tertiary" />
+              <span>Summary</span>
               {totalFamilyCooks > 0 && (
-                <span className="rounded-full bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-m3-on-secondary-container">
+                <span className="rounded-full bg-white/85 px-1.5 py-0.5 font-mono text-[11px] font-bold text-m3-on-tertiary-container">
                   {totalFamilyCooks}
                 </span>
               )}
             </button>
-
-            <div className="mx-0.5 h-6 w-px bg-m3-outline-variant/60" />
 
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label="Family settings, offline storage, passkeys, and export"
               title="Settings, offline storage & export"
-              className="m3-btn rounded-full p-2.5 text-ink-muted hover:bg-m3-surface-container-high hover:text-ink"
+              className="m3-btn rounded-full bg-white p-2.5 text-ink-muted shadow-card hover:bg-m3-surface-container-high hover:text-ink"
             >
-              <Settings className="h-5 w-5" />
+              <Settings className="h-4 w-4" />
             </button>
 
             <button
@@ -1157,7 +1160,7 @@ export function CookbookApp() {
               title={`Signed in as ${currentMember.displayName} — Sign out`}
               className="m3-btn rounded-full p-2.5 text-ink-muted hover:bg-m3-surface-container-high hover:text-ink"
             >
-              <LogOut className="h-5 w-5" />
+              <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -1206,19 +1209,19 @@ export function CookbookApp() {
             </div>
           )}
 
-          {/* Material 3 Docked Search Bar & Filter Chips */}
+          {/* Material 3 Expressive Docked Search Bar & Connected Controls */}
           <section aria-label="Search and filter recipes" className="space-y-3.5">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              {/* Signature M3 Search Bar Pill */}
+              {/* Signature M3 Expressive Tall Search Bar Pill */}
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted" />
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-m3-primary" />
                 <input
                   id="cookbook-search"
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search recipe cards, categories, ingredients, or tags…"
-                  className="h-12 w-full rounded-full border border-transparent bg-white pl-12 pr-4 text-sm text-ink shadow-card transition-all duration-200 ease-m3 placeholder:text-ink-subtle hover:shadow-editorial focus:border-m3-primary/40 focus:shadow-editorial focus:outline-none"
+                  className="h-14 w-full rounded-full border border-paper-border/70 bg-white pl-12 pr-4 text-sm font-medium text-ink shadow-card transition-all duration-300 ease-m3-spatial placeholder:font-normal placeholder:text-ink-subtle hover:shadow-editorial focus:border-m3-primary focus:shadow-toolbar focus:outline-none"
                 />
               </div>
 
@@ -1228,7 +1231,7 @@ export function CookbookApp() {
                     aria-label="Filter by source"
                     value={activeSource}
                     onChange={(e) => setActiveSource(e.target.value)}
-                    className="m3-btn h-11 rounded-full border border-m3-outline-variant bg-white px-4 text-sm font-medium text-ink shadow-card hover:bg-m3-surface-container-high"
+                    className="m3-btn h-12 rounded-full border border-paper-border bg-white px-4 text-sm font-semibold text-ink shadow-card hover:bg-m3-surface-container-high"
                   >
                     <option value="all">From: Everyone</option>
                     {availableSources.map((src) => (
@@ -1242,10 +1245,10 @@ export function CookbookApp() {
                 <button
                   type="button"
                   onClick={() => setIngredientFilterOpen((v) => !v)}
-                  className={`m3-btn inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium ${
+                  className={`m3-btn inline-flex h-12 items-center gap-2 rounded-full border px-4 text-sm font-semibold ${
                     ingredientFilterOpen || selectedIngredients.length > 0
-                      ? 'border-transparent bg-m3-secondary-container text-m3-on-secondary-container shadow-card'
-                      : 'border-m3-outline-variant bg-white text-ink shadow-card hover:bg-m3-surface-container-high'
+                      ? 'rounded-[16px] border-transparent bg-m3-secondary-container text-m3-on-secondary-container shadow-card'
+                      : 'border-paper-border bg-white text-ink shadow-card hover:bg-m3-surface-container-high'
                   }`}
                 >
                   <Filter className="h-4 w-4" />
@@ -1255,38 +1258,36 @@ export function CookbookApp() {
                   </span>
                 </button>
 
-                {/* Group by Category Toggle Pill */}
-                <button
-                  type="button"
-                  onClick={handleToggleGroupByCategory}
-                  aria-pressed={groupByCategory}
-                  title="Group recipes into culinary categories (Dinner, Baking, Breakfast, etc.)"
-                  className={`m3-btn inline-flex h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium ${
-                    groupByCategory
-                      ? 'border-transparent bg-m3-primary-container text-m3-on-primary-container shadow-card'
-                      : 'border-m3-outline-variant bg-white text-ink-muted shadow-card hover:bg-m3-surface-container-high hover:text-ink'
-                  }`}
-                >
-                  <Layers className="h-4 w-4" />
-                  <span className="hidden sm:inline">Grouped</span>
-                </button>
-
-                {/* Material 3 Segmented Grid / List View Switcher */}
+                {/* M3 Expressive Connected View & Grouping Button Group */}
                 <div
                   role="group"
-                  aria-label="Recipe layout view"
-                  className="ml-auto inline-flex h-11 overflow-hidden rounded-full border border-m3-outline-variant bg-white shadow-card sm:ml-0"
+                  aria-label="Recipe grouping and layout view"
+                  className="m3-connected-group ml-auto h-12 sm:ml-0"
                 >
+                  <button
+                    type="button"
+                    onClick={handleToggleGroupByCategory}
+                    aria-pressed={groupByCategory}
+                    title="Group recipes into culinary categories (Dinner, Baking, Breakfast, etc.)"
+                    className={`m3-connected-btn inline-flex h-full items-center gap-1.5 px-3.5 text-xs font-semibold sm:text-sm ${
+                      groupByCategory
+                        ? 'm3-connected-btn-active'
+                        : 'text-ink-muted hover:bg-m3-surface-container-high hover:text-ink'
+                    }`}
+                  >
+                    <Layers className="h-4 w-4" />
+                    <span className="hidden sm:inline">Grouped</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleSetViewMode('grid')}
                     aria-pressed={viewMode === 'grid'}
                     aria-label="Grid view"
                     title="Grid view"
-                    className={`m3-btn inline-flex items-center gap-1.5 px-3.5 text-sm font-medium ${
+                    className={`m3-connected-btn inline-flex h-full items-center gap-1.5 px-3 text-xs font-semibold sm:text-sm ${
                       viewMode === 'grid'
-                        ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
-                        : 'text-ink-muted hover:text-ink'
+                        ? 'm3-connected-btn-active-tonal'
+                        : 'text-ink-muted hover:bg-m3-surface-container-high hover:text-ink'
                     }`}
                   >
                     <LayoutGrid className="h-4 w-4" />
@@ -1298,10 +1299,10 @@ export function CookbookApp() {
                     aria-pressed={viewMode === 'list'}
                     aria-label="List view"
                     title="List view"
-                    className={`m3-btn inline-flex items-center gap-1.5 border-l border-m3-outline-variant px-3.5 text-sm font-medium ${
+                    className={`m3-connected-btn inline-flex h-full items-center gap-1.5 px-3 text-xs font-semibold sm:text-sm ${
                       viewMode === 'list'
-                        ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
-                        : 'text-ink-muted hover:text-ink'
+                        ? 'm3-connected-btn-active-tonal'
+                        : 'text-ink-muted hover:bg-m3-surface-container-high hover:text-ink'
                     }`}
                   >
                     <List className="h-4 w-4" />
@@ -1313,10 +1314,10 @@ export function CookbookApp() {
 
             {/* Expandable Ingredient Filter Surface */}
             {ingredientFilterOpen && (
-              <div className="animate-view-enter rounded-3xl border border-paper-border bg-white p-4 shadow-card sm:p-5">
+              <div className="animate-view-enter rounded-[28px] border border-paper-border bg-white p-5 shadow-card">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-sm font-semibold text-ink">
+                    <h2 className="m3-headline text-base text-ink">
                       Filter by ingredients on hand
                     </h2>
                     <p className="text-xs text-ink-muted">
@@ -1335,7 +1336,7 @@ export function CookbookApp() {
                       <button
                         type="button"
                         onClick={() => setSelectedIngredients([])}
-                        className="m3-btn rounded-full px-3 py-1.5 text-xs font-medium text-m3-primary hover:bg-m3-primary-container/60"
+                        className="m3-btn rounded-full px-3 py-1.5 text-xs font-bold text-m3-primary hover:bg-m3-primary-container/60"
                       >
                         Clear
                       </button>
@@ -1351,10 +1352,8 @@ export function CookbookApp() {
                         key={name}
                         type="button"
                         onClick={() => toggleIngredientFilter(name)}
-                        className={`m3-btn inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                          active
-                            ? 'border-transparent bg-m3-secondary-container text-m3-on-secondary-container shadow-sm'
-                            : 'border-m3-outline-variant bg-white text-ink-muted hover:bg-m3-surface-container-high hover:text-ink'
+                        className={`divider-tab inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium ${
+                          active ? 'divider-tab-active' : ''
                         }`}
                       >
                         {active && <Check className="h-3.5 w-3.5 animate-check-pop" />}
@@ -1376,7 +1375,7 @@ export function CookbookApp() {
                   <button
                     type="button"
                     onClick={() => setActiveTag('')}
-                    className="m3-btn inline-flex items-center gap-1.5 rounded-lg bg-m3-primary px-3 py-1 text-xs font-medium text-white shadow-sm"
+                    className="m3-btn inline-flex items-center gap-1.5 rounded-[14px] bg-m3-primary px-3.5 py-1.5 text-xs font-bold text-white shadow-card"
                   >
                     <Tag className="h-3 w-3" />#{activeTag}
                     <X className="h-3.5 w-3.5" />
@@ -1390,7 +1389,7 @@ export function CookbookApp() {
                         key={ing}
                         type="button"
                         onClick={() => toggleIngredientFilter(ing)}
-                        className="m3-btn inline-flex items-center gap-1.5 rounded-lg bg-m3-secondary-container px-3 py-1 text-xs font-medium text-m3-on-secondary-container shadow-sm"
+                        className="m3-btn inline-flex items-center gap-1.5 rounded-[14px] bg-m3-secondary-container px-3.5 py-1.5 text-xs font-bold text-m3-on-secondary-container shadow-sm"
                       >
                         {ing}
                         <X className="h-3.5 w-3.5" />
@@ -1401,7 +1400,7 @@ export function CookbookApp() {
               </div>
             )}
 
-            {/* Intelligent Category Groups & Custom Collection Tabs Rail */}
+            {/* M3 Expressive Shape-Morphing Category Groups & Custom Collection Rail */}
             <div className="flex items-center gap-2 overflow-x-auto py-1">
               <button
                 type="button"
@@ -1409,7 +1408,7 @@ export function CookbookApp() {
                   setActiveCategoryId('all');
                   setActiveCollectionId('all');
                 }}
-                className={`divider-tab inline-flex shrink-0 items-center gap-1.5 px-3.5 py-1.5 text-sm font-medium ${
+                className={`divider-tab inline-flex shrink-0 items-center gap-1.5 px-4 py-2 text-sm font-medium ${
                   activeCategoryId === 'all' && activeCollectionId === 'all'
                     ? 'divider-tab-active'
                     : ''
@@ -1432,7 +1431,7 @@ export function CookbookApp() {
                       setActiveCategoryId(active ? 'all' : category.id);
                       setActiveCollectionId('all');
                     }}
-                    className={`divider-tab inline-flex shrink-0 items-center gap-1.5 px-3.5 py-1.5 text-sm font-medium ${
+                    className={`divider-tab inline-flex shrink-0 items-center gap-1.5 px-4 py-2 text-sm font-medium ${
                       active ? 'divider-tab-active' : ''
                     }`}
                   >
@@ -1462,7 +1461,7 @@ export function CookbookApp() {
                       setActiveCollectionId(active ? 'all' : col.id);
                       setActiveCategoryId('all');
                     }}
-                    className={`divider-tab inline-flex shrink-0 items-center gap-1.5 px-3.5 py-1.5 text-sm font-medium ${
+                    className={`divider-tab inline-flex shrink-0 items-center gap-1.5 px-4 py-2 text-sm font-medium ${
                       active ? 'divider-tab-active' : ''
                     }`}
                   >
@@ -1476,7 +1475,7 @@ export function CookbookApp() {
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="m3-btn inline-flex shrink-0 items-center gap-1 rounded-lg border border-dashed border-m3-outline-variant bg-white/75 px-3 py-1.5 text-sm font-medium text-ink-muted hover:border-m3-primary hover:bg-white hover:text-m3-primary"
+                className="m3-btn inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-m3-outline-variant bg-white/80 px-3.5 py-2 text-sm font-semibold text-ink-muted hover:border-m3-primary hover:bg-white hover:text-m3-primary"
               >
                 <Plus className="h-3.5 w-3.5" />
                 New Tab
@@ -1488,12 +1487,12 @@ export function CookbookApp() {
                   onClick={handleAutoTagAll}
                   disabled={autoTagging}
                   title="Automatically analyze and tag all recipes in your recipe box"
-                  className="m3-btn inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-m3-primary-container/75 px-3 py-1.5 text-xs font-semibold text-m3-on-primary-container hover:bg-m3-primary-container disabled:opacity-50"
+                  className="m3-btn inline-flex shrink-0 items-center gap-1.5 rounded-full bg-m3-tertiary-container px-4 py-2 text-xs font-bold text-m3-on-tertiary-container shadow-sm hover:brightness-95 disabled:opacity-50"
                 >
                   {autoTagging ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-m3-tertiary" />
                   ) : (
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <Sparkles className="h-3.5 w-3.5 text-m3-tertiary" />
                   )}
                   {autoTagging ? 'Tagging…' : 'Auto-Tag All'}
                 </button>
@@ -1501,20 +1500,22 @@ export function CookbookApp() {
             </div>
           </section>
 
-          {/* Pure White Material 3 × 3x5 Index Card Box (Grouped or Flat) */}
+          {/* Pure White Material 3 Expressive × 3x5 Index Card Box (Grouped or Flat) */}
           {filteredRecipes.length === 0 ? (
-            <div className="index-card animate-card-enter mt-8 overflow-hidden !rounded-[24px] shadow-stack">
-              <div className="index-card-header px-6 py-5 text-center">
-                <span className="inline-flex rounded-full bg-m3-primary-container px-3 py-1 text-xs font-medium text-m3-on-primary-container">
+            <div className="index-card animate-card-enter mt-8 overflow-hidden !rounded-[32px] shadow-stack">
+              <div className="index-card-header px-6 py-6 text-center">
+                <span className="inline-flex rounded-full bg-m3-primary-container px-3.5 py-1 text-xs font-bold text-m3-on-primary-container">
                   Recipe Box
                 </span>
-                <h2 className="mt-2.5 text-2xl font-semibold tracking-tight text-ink">
+                <h2 className="m3-display mt-3 text-2xl text-ink sm:text-3xl">
                   {recipes.length === 0 ? 'Your recipe box is ready' : 'No matching recipe cards'}
                 </h2>
               </div>
               <div className="index-card-ruled px-6 py-10 text-center">
-                <Utensils className="mx-auto h-9 w-9 text-m3-primary/70" />
-                <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">
+                <div className="m3-shape-scallop mx-auto flex h-16 w-16 items-center justify-center bg-m3-primary-container text-m3-primary">
+                  <Utensils className="h-7 w-7" />
+                </div>
+                <p className="mx-auto mt-4 max-w-md text-sm text-ink-muted">
                   {recipes.length === 0
                     ? 'Write your first 3×5 recipe card manually, scan a handwritten card to transcribe, or import from a website, social video, or HTML file.'
                     : 'Try clearing a filter or switching category chips.'}
@@ -1531,7 +1532,7 @@ export function CookbookApp() {
                         setActiveSource('all');
                         setSelectedIngredients([]);
                       }}
-                      className="m3-btn rounded-full border border-m3-outline-variant bg-white px-5 py-2.5 text-sm font-medium text-ink hover:bg-m3-surface-container-high"
+                      className="m3-btn rounded-full border border-m3-outline-variant bg-white px-6 py-3 text-sm font-bold text-ink hover:bg-m3-surface-container-high"
                     >
                       Clear all filters
                     </button>
@@ -1542,7 +1543,7 @@ export function CookbookApp() {
                         onClick={() =>
                           setEditorState({ open: true, mode: 'manual', recipe: null })
                         }
-                        className="m3-btn rounded-full bg-m3-primary px-6 py-2.5 text-sm font-medium text-white shadow-card hover:bg-m3-primary-hover hover:shadow-card-hover"
+                        className="m3-btn rounded-full bg-m3-primary px-6 py-3 text-sm font-bold text-white shadow-card hover:bg-m3-primary-hover hover:shadow-card-hover"
                       >
                         Write First Card
                       </button>
@@ -1551,7 +1552,7 @@ export function CookbookApp() {
                         onClick={() =>
                           setEditorState({ open: true, mode: 'scan', recipe: null })
                         }
-                        className="m3-btn rounded-full bg-m3-secondary-container px-6 py-2.5 text-sm font-medium text-m3-on-secondary-container"
+                        className="m3-btn rounded-full bg-m3-secondary-container px-6 py-3 text-sm font-bold text-m3-on-secondary-container"
                       >
                         Scan a Card
                       </button>
@@ -1561,29 +1562,29 @@ export function CookbookApp() {
               </div>
             </div>
           ) : groupByCategory && activeCategoryId === 'all' ? (
-            <div key={`grouped-${viewMode}`} className="mt-6 space-y-7">
+            <div key={`grouped-${viewMode}`} className="mt-6 space-y-8">
               {groupedRecipes.map((group) => {
                 const isCollapsed = collapsedGroups.has(group.category.id);
                 return (
                   <section
                     key={group.category.id}
                     aria-label={`${group.category.label} recipes`}
-                    className="space-y-3.5"
+                    className="space-y-4"
                   >
                     <button
                       type="button"
                       onClick={() => toggleGroupCollapsed(group.category.id)}
                       aria-expanded={!isCollapsed}
-                      className="m3-btn group flex w-full items-center justify-between gap-3 rounded-2xl border border-paper-border bg-white px-4 py-3 text-left shadow-card hover:border-m3-primary/35 hover:bg-m3-surface-container-low sm:px-5"
+                      className="m3-btn group flex w-full items-center justify-between gap-3 rounded-[24px] border border-paper-border bg-white px-4 py-3.5 text-left shadow-card hover:border-m3-primary/40 hover:bg-m3-surface-container-low sm:px-5"
                     >
-                      <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-3.5">
                         <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${group.category.badgeClass}`}
+                          className={`m3-shape-squircle flex h-11 w-11 shrink-0 items-center justify-center group-hover:rotate-6 group-hover:scale-105 ${group.category.badgeClass}`}
                         >
-                          <CategoryIcon id={group.category.id} className="h-4 w-4" />
+                          <CategoryIcon id={group.category.id} className="h-5 w-5" />
                         </span>
                         <div className="min-w-0">
-                          <h2 className="truncate text-base font-semibold tracking-tight text-ink group-hover:text-m3-primary sm:text-lg">
+                          <h2 className="m3-headline truncate text-lg text-ink group-hover:text-m3-primary sm:text-xl">
                             {group.category.label}
                           </h2>
                           <p className="hidden truncate text-xs text-ink-subtle sm:block">
@@ -1593,15 +1594,17 @@ export function CookbookApp() {
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2.5">
-                        <span className="rounded-full bg-m3-surface-container px-2.5 py-0.5 font-mono text-xs font-semibold text-ink-muted">
+                        <span className="rounded-full bg-m3-surface-container-high px-3 py-1 font-mono text-xs font-bold text-ink">
                           {group.recipes.length}{' '}
                           {group.recipes.length === 1 ? 'card' : 'cards'}
                         </span>
-                        <ChevronDown
-                          className={`h-4 w-4 text-ink-subtle transition-transform duration-200 ease-m3 ${
-                            isCollapsed ? '-rotate-90' : 'rotate-0'
-                          }`}
-                        />
+                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-m3-surface-container text-ink-muted transition-colors group-hover:bg-m3-primary-container group-hover:text-m3-primary">
+                          <ChevronDown
+                            className={`h-4 w-4 transition-transform duration-300 ease-m3-spatial ${
+                              isCollapsed ? '-rotate-90' : 'rotate-0'
+                            }`}
+                          />
+                        </span>
                       </div>
                     </button>
 
@@ -1623,9 +1626,9 @@ export function CookbookApp() {
               aria-label="Family recipe cards list"
               className="index-card animate-view-enter mt-5 overflow-hidden shadow-card"
             >
-              <div className="index-card-header flex items-center justify-between px-5 py-3 text-xs font-medium text-ink-subtle">
+              <div className="index-card-header flex items-center justify-between px-5 py-3.5 text-xs font-medium text-ink-subtle">
                 <span>
-                  Showing <strong className="text-ink">{filteredRecipes.length}</strong>{' '}
+                  Showing <strong className="font-bold text-ink">{filteredRecipes.length}</strong>{' '}
                   {filteredRecipes.length === 1 ? 'recipe' : 'recipes'}
                 </span>
                 <span className="hidden sm:inline">Tap any row to open card</span>
@@ -1644,24 +1647,24 @@ export function CookbookApp() {
         </main>
       )}
 
-      {/* Signature Material 3 Extended FAB (Tablets & Laptops) */}
+      {/* Signature Material 3 Expressive Large Extended FAB (Tablets & Laptops) */}
       {!selectedRecipe && (
         <button
           type="button"
           onClick={() => setEditorState({ open: true, mode: 'manual', recipe: null })}
-          className="no-print m3-btn animate-fab-enter fixed bottom-6 right-6 z-30 hidden items-center gap-2.5 rounded-[16px] bg-m3-secondary-container px-5 py-4 text-sm font-semibold text-m3-on-secondary-container shadow-fab hover:shadow-fab-hover md:inline-flex"
+          className="no-print m3-btn animate-fab-enter fixed bottom-6 right-6 z-30 hidden items-center gap-2.5 rounded-[22px] bg-m3-primary px-6 py-4 text-sm font-bold text-white shadow-fab hover:-translate-y-0.5 hover:bg-m3-primary-hover hover:shadow-fab-hover md:inline-flex"
         >
-          <Plus className="h-5 w-5" />
+          <Plus className="h-5 w-5 stroke-[2.5]" />
           <span>New Recipe Card</span>
         </button>
       )}
 
-      {/* Static Material 3 Bottom Navigation Bar (Phones Only; 3 simple actions) */}
+      {/* Static Material 3 Expressive Bottom Navigation Bar (Phones Only; 3 simple actions) */}
       {!selectedRecipe && (
         <nav
           aria-label="Mobile recipe box navigation"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-          className="no-print fixed bottom-0 left-0 right-0 z-30 border-t border-paper-border bg-white shadow-[0_-1px_6px_rgba(0,0,0,0.06)] md:hidden"
+          className="no-print fixed bottom-0 left-0 right-0 z-30 border-t border-paper-border bg-white shadow-[0_-2px_10px_rgba(11,87,208,0.06)] md:hidden"
         >
           <div className="mx-auto grid max-w-md grid-cols-3 items-center px-4 py-1.5">
             <button
@@ -1670,7 +1673,7 @@ export function CookbookApp() {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
                 setTimeout(() => document.getElementById('cookbook-search')?.focus(), 150);
               }}
-              className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-medium text-ink-muted hover:text-ink"
+              className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-semibold text-ink-muted hover:text-ink"
             >
               <span className="flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-m3-surface-container-high">
                 <Search className="h-5 w-5" />
@@ -1681,10 +1684,10 @@ export function CookbookApp() {
             <button
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'manual', recipe: null })}
-              className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-semibold text-m3-on-secondary-container"
+              className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-bold text-m3-primary"
             >
-              <span className="flex h-8 w-16 items-center justify-center rounded-full bg-m3-secondary-container text-m3-on-secondary-container">
-                <Plus className="h-5 w-5" />
+              <span className="flex h-8 w-16 items-center justify-center rounded-[14px] bg-m3-primary text-white shadow-sm">
+                <Plus className="h-5 w-5 stroke-[2.5]" />
               </span>
               <span>Add</span>
             </button>
@@ -1692,7 +1695,7 @@ export function CookbookApp() {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-medium text-ink-muted hover:text-ink"
+              className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-semibold text-ink-muted hover:text-ink"
             >
               <span className="flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-m3-surface-container-high">
                 <Settings className="h-5 w-5" />

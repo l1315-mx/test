@@ -204,12 +204,14 @@ export function CookModeOverlay({
         </div>
       </header>
 
-      {/* Material 3 Linear Progress Indicator */}
-      <div className="h-1 w-full bg-[#282A31]">
-        <div
-          style={{ width: `${progressPct}%` }}
-          className="h-full bg-[#A8C7FA] transition-[width] duration-300 ease-m3-emphasized"
-        />
+      {/* Material 3 Expressive Wavy Progress Indicator */}
+      <div className="flex h-3 w-full items-center bg-[#1D2026] px-4 sm:px-8">
+        <div className="relative flex h-2.5 w-full items-center overflow-hidden rounded-full bg-[#282C35]">
+          <div
+            style={{ width: `${progressPct}%` }}
+            className="m3-wavy-bar transition-[width] duration-500 ease-m3-spatial"
+          />
+        </div>
       </div>
 
       {/* Main Step Area + Optional Ingredients Drawer */}
@@ -217,16 +219,16 @@ export function CookModeOverlay({
         <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 sm:px-14">
           <div key={stepIndex} className="animate-view-enter w-full max-w-3xl">
             <div className="mb-5 flex items-center justify-between">
-              <span className="inline-flex items-center rounded-full bg-[#1D2026] px-3.5 py-1 text-xs font-semibold text-[#A8C7FA]">
+              <span className="inline-flex items-center rounded-[14px] bg-[#1D2433] px-4 py-1.5 text-xs font-bold tracking-wide text-[#A8C7FA]">
                 Step {stepIndex + 1} of {recipe.steps.length}
               </span>
               <button
                 type="button"
                 onClick={() => onToggleStep(stepIndex)}
-                className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium ${
+                className={`m3-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold ${
                   checkedSteps.has(stepIndex)
-                    ? 'bg-[#0F5223] text-[#C4EED0]'
-                    : 'border border-white/20 text-white/85 hover:bg-white/10'
+                    ? 'rounded-[14px] bg-[#0F5223] text-[#C4EED0]'
+                    : 'rounded-full border border-white/20 text-white/90 hover:bg-white/10'
                 }`}
               >
                 <Check

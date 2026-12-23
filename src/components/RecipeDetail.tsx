@@ -297,79 +297,82 @@ export function RecipeDetail({
   return (
     <>
       <article className="print-recipe-container animate-view-enter mx-auto max-w-5xl px-4 pb-28 pt-5 sm:px-6 md:pb-24 md:pt-6">
-        {/* Material 3 Top Action Bar (Tablets, iPads & Laptops) */}
+        {/* Material 3 Expressive Top Action Bar (Tablets, iPads & Laptops) */}
         <div className="no-print mb-5 hidden flex-wrap items-center justify-between gap-3 md:flex">
           <button
             type="button"
             onClick={onBack}
-            className="m3-btn inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-ink shadow-card hover:bg-m3-surface-container-high"
+            className="m3-btn inline-flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-ink shadow-card hover:bg-m3-surface-container-high"
           >
-            <ArrowLeft className="h-4 w-4 text-ink-muted" />
+            <ArrowLeft className="h-4 w-4 text-m3-primary" />
             Back to Recipe Box
           </button>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               id="start-cook-mode-btn"
               type="button"
               onClick={() => setCookModeOpen(true)}
-              className="m3-btn inline-flex items-center gap-2 rounded-full bg-m3-primary px-5 py-2.5 text-sm font-medium text-white shadow-card hover:bg-m3-primary-hover hover:shadow-card-hover"
+              className="m3-btn inline-flex items-center gap-2 rounded-full bg-m3-primary px-6 py-2.5 text-sm font-bold text-white shadow-card hover:bg-m3-primary-hover hover:shadow-card-hover"
             >
               <ChefHat className="h-4 w-4" />
               Cook Mode
             </button>
 
-            {recipe.scanMediaIds.length > 0 && (
+            {/* M3 Expressive Connected Card Actions Toolbar */}
+            <div className="m3-connected-group" role="group" aria-label="Recipe card actions">
+              {recipe.scanMediaIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveScanIndex(0);
+                    setScanZoom(1);
+                    setScanRotation(0);
+                    setScansModalOpen(true);
+                  }}
+                  className="m3-connected-btn inline-flex items-center gap-1.5 bg-m3-secondary-container/70 px-3.5 py-1.5 text-xs font-bold text-m3-on-secondary-container hover:bg-m3-secondary-container"
+                >
+                  <FileImage className="h-3.5 w-3.5" />
+                  Scan{recipe.scanMediaIds.length > 1 ? `s (${recipe.scanMediaIds.length})` : ''}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="m3-connected-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-m3-surface-container-high"
+              >
+                <Printer className="h-3.5 w-3.5 text-ink-muted" />
+                <span className="hidden sm:inline">Print</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onEdit(recipe)}
+                className="m3-connected-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-m3-surface-container-high"
+              >
+                <Pencil className="h-3.5 w-3.5 text-m3-primary" />
+                <span className="hidden sm:inline">Edit</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
-                  setActiveScanIndex(0);
-                  setScanZoom(1);
-                  setScanRotation(0);
-                  setScansModalOpen(true);
+                  if (window.confirm(`Delete "${recipe.title}" from the family recipe box?`)) {
+                    onDelete(recipe);
+                  }
                 }}
-                className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-m3-secondary-container px-4 py-2.5 text-sm font-medium text-m3-on-secondary-container"
+                aria-label="Delete recipe"
+                className="m3-connected-btn p-2 text-m3-error hover:bg-m3-error-container"
               >
-                <FileImage className="h-4 w-4" />
-                Scan{recipe.scanMediaIds.length > 1 ? `s (${recipe.scanMediaIds.length})` : ''}
+                <Trash2 className="h-3.5 w-3.5" />
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="m3-btn inline-flex items-center gap-1.5 rounded-full border border-m3-outline-variant bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-m3-surface-container-high"
-            >
-              <Printer className="h-4 w-4 text-ink-muted" />
-              <span className="hidden sm:inline">Print Card</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onEdit(recipe)}
-              className="m3-btn inline-flex items-center gap-1.5 rounded-full border border-m3-outline-variant bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-m3-surface-container-high"
-            >
-              <Pencil className="h-4 w-4 text-ink-muted" />
-              <span className="hidden sm:inline">Edit</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (window.confirm(`Delete "${recipe.title}" from the family recipe box?`)) {
-                  onDelete(recipe);
-                }
-              }}
-              aria-label="Delete recipe"
-              className="m3-btn rounded-full border border-m3-outline-variant bg-white p-2.5 text-m3-error hover:border-transparent hover:bg-m3-error-container"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
+            </div>
           </div>
         </div>
 
-        {/* Main Unfolded Material 3 × 3x5 Index Card */}
-        <div className="index-card overflow-hidden !rounded-[24px] shadow-stack">
+        {/* Main Unfolded Material 3 Expressive × 3x5 Index Card */}
+        <div className="index-card overflow-hidden !rounded-[32px] shadow-stack">
           {/* Top Unruled Card Header above Crimson Double Rule */}
           <header className="index-card-header px-5 pb-6 pt-6 sm:px-8 sm:pt-7">
             <div className="grid items-start gap-6 md:grid-cols-12">
@@ -466,7 +469,7 @@ export function RecipeDetail({
                   )}
                 </div>
 
-              <h1 className="mt-3 font-sans text-3xl font-semibold tracking-tight text-ink sm:text-4xl sm:leading-[1.15]">
+              <h1 className="m3-display mt-3 text-3xl text-ink sm:text-4xl">
                 {recipe.title}
               </h1>
 
@@ -476,43 +479,43 @@ export function RecipeDetail({
                 </p>
               )}
 
-              {/* Material 3 Tonal Stat Tiles: Prep / Cook / Total / Yield */}
+              {/* Material 3 Expressive Tonal Stat Tiles: Prep / Cook / Total / Yield */}
               <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                <div className="rounded-2xl bg-m3-surface-container px-3.5 py-2.5">
-                  <span className="block text-[11px] font-medium text-ink-subtle">Prep</span>
-                  <span className="mt-0.5 block font-mono text-sm font-semibold text-ink">
+                <div className="rounded-[20px] bg-m3-surface-container px-3.5 py-3">
+                  <span className="block text-[11px] font-semibold text-ink-subtle">Prep</span>
+                  <span className="mt-0.5 block font-mono text-sm font-bold text-ink">
                     {recipe.prepMinutes ? `${recipe.prepMinutes} min` : '—'}
                   </span>
                 </div>
-                <div className="rounded-2xl bg-m3-surface-container px-3.5 py-2.5">
-                  <span className="block text-[11px] font-medium text-ink-subtle">Cook</span>
-                  <span className="mt-0.5 block font-mono text-sm font-semibold text-ink">
+                <div className="rounded-[20px] bg-m3-surface-container px-3.5 py-3">
+                  <span className="block text-[11px] font-semibold text-ink-subtle">Cook</span>
+                  <span className="mt-0.5 block font-mono text-sm font-bold text-ink">
                     {recipe.cookMinutes ? `${recipe.cookMinutes} min` : '—'}
                   </span>
                 </div>
-                <div className="rounded-2xl bg-m3-surface-container px-3.5 py-2.5">
-                  <span className="block text-[11px] font-medium text-ink-subtle">Total</span>
-                  <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold text-ink">
+                <div className="rounded-[20px] bg-m3-primary-container/55 px-3.5 py-3">
+                  <span className="block text-[11px] font-semibold text-m3-on-primary-container/80">Total</span>
+                  <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-bold text-m3-on-primary-container">
                     <Clock className="h-3.5 w-3.5 text-m3-primary" />
                     {totalMinutes ? `${totalMinutes} min` : '—'}
                   </span>
                 </div>
-                <div className="rounded-2xl bg-m3-surface-container px-3.5 py-2.5">
-                  <span className="block text-[11px] font-medium text-ink-subtle">Yield</span>
-                  <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold text-ink">
+                <div className="rounded-[20px] bg-herb-soft/65 px-3.5 py-3">
+                  <span className="block text-[11px] font-semibold text-herb">Yield</span>
+                  <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-bold text-herb">
                     <Users className="h-3.5 w-3.5 text-herb" />
                     {Math.round(targetServings * 10) / 10} {recipe.servingsLabel || 'serv.'}
                   </span>
                 </div>
               </div>
 
-              {/* Collections & Tags (M3 Assist Chips) */}
+              {/* Collections & Tags (M3 Expressive Assist Chips) */}
               {(recipeCollections.length > 0 || recipe.tags.length > 0) && (
                 <div className="mt-4 flex flex-wrap gap-1.5 text-xs">
                   {recipeCollections.map((col) => (
                     <span
                       key={col.id}
-                      className="rounded-lg bg-m3-secondary-container px-2.5 py-1 font-medium text-m3-on-secondary-container"
+                      className="rounded-full bg-m3-secondary-container px-3 py-1 font-bold text-m3-on-secondary-container"
                     >
                       {col.name}
                     </span>
@@ -520,7 +523,7 @@ export function RecipeDetail({
                   {recipe.tags.map((tag) => (
                     <span
                       key={tag}
-                      className="rounded-lg border border-m3-outline-variant bg-white px-2.5 py-1 text-ink-muted"
+                      className="rounded-full border border-m3-outline-variant bg-white px-3 py-1 font-medium text-ink-muted"
                     >
                       #{tag}
                     </span>
@@ -537,12 +540,12 @@ export function RecipeDetail({
             {(recipe.heroImageUrl || recipe.heroMediaId) && (
               <div className="md:col-span-4">
                 <div className="card-photo-frame overflow-hidden">
-                  <div className="aspect-[4/3] overflow-hidden rounded-[10px] bg-paper-warm">
+                  <div className="aspect-[4/3] overflow-hidden rounded-[14px] bg-paper-warm">
                     <MediaImage
                       mediaId={recipe.heroMediaId || undefined}
                       imageUrl={recipe.heroImageUrl || undefined}
                       alt={recipe.title}
-                      className="h-full w-full object-cover transition-transform duration-500 ease-m3-emphasized hover:scale-[1.03]"
+                      className="h-full w-full object-cover transition-transform duration-500 ease-m3-spatial hover:scale-[1.04]"
                     />
                   </div>
                 </div>
@@ -552,7 +555,7 @@ export function RecipeDetail({
 
           {/* Collapsible Privacy-Enhanced Video Player for YouTube / Shorts Recipes */}
           {showVideoPlayer && socialPlatform?.embedUrl && !isOffline && (
-            <div className="no-print animate-view-enter mt-5 overflow-hidden rounded-2xl border border-paper-border bg-[#111318] shadow-card">
+            <div className="no-print animate-view-enter mt-5 overflow-hidden rounded-[24px] border border-paper-border bg-[#111318] shadow-card">
               <div className="aspect-video w-full">
                 <iframe
                   src={socialPlatform.embedUrl}
@@ -571,25 +574,25 @@ export function RecipeDetail({
           {/* Ingredients Column */}
           <section className="md:col-span-5 md:border-r md:border-card-red/25 md:pr-6 lg:col-span-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold tracking-tight text-m3-primary">
+              <h2 className="m3-headline text-sm text-m3-primary">
                 Ingredients
               </h2>
               {checkedIngredients.size > 0 && (
                 <button
                   type="button"
                   onClick={() => setCheckedIngredients(new Set())}
-                  className="no-print m3-btn rounded-full px-2.5 py-1 text-xs font-medium text-m3-primary hover:bg-m3-primary-container/60"
+                  className="no-print m3-btn rounded-full px-2.5 py-1 text-xs font-bold text-m3-primary hover:bg-m3-primary-container/60"
                 >
                   Clear checks
                 </button>
               )}
             </div>
 
-            {/* Material 3 Segmented Serving Scaler */}
-            <div className="no-print mt-3 rounded-2xl bg-m3-surface-container p-2">
+            {/* Material 3 Expressive Connected Serving Scaler */}
+            <div className="no-print mt-3 rounded-[20px] bg-m3-surface-container p-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="inline-flex overflow-hidden rounded-full border border-m3-outline-variant bg-white">
-                  {[0.5, 1, 2].map((mult, idx) => {
+                <div className="m3-connected-group !p-1">
+                  {[0.5, 1, 2].map((mult) => {
                     const presetServings = Math.max(0.5, Math.round(baseServings * mult * 10) / 10);
                     const active = Math.abs(scale - mult) < 0.01;
                     return (
@@ -597,12 +600,10 @@ export function RecipeDetail({
                         key={mult}
                         type="button"
                         onClick={() => setTargetServings(presetServings)}
-                        className={`m3-btn inline-flex items-center gap-1 px-2.5 py-1 font-mono text-xs font-semibold ${
-                          idx > 0 ? 'border-l border-m3-outline-variant' : ''
-                        } ${
+                        className={`m3-connected-btn inline-flex items-center gap-1 px-2.5 py-1 font-mono text-xs font-bold ${
                           active
-                            ? 'bg-m3-secondary-container text-m3-on-secondary-container'
-                            : 'text-ink-muted hover:text-ink'
+                            ? 'm3-connected-btn-active'
+                            : 'text-ink-muted hover:bg-m3-surface-container-high hover:text-ink'
                         }`}
                       >
                         {active && <Check className="h-3 w-3 animate-check-pop" />}
@@ -1291,17 +1292,17 @@ export function RecipeDetail({
         </div>
       )}
 
-      {/* Static Material 3 Bottom Navigation Bar (Phones Only; 3 simple actions) */}
+      {/* Static Material 3 Expressive Bottom Navigation Bar (Phones Only; 3 simple actions) */}
       <nav
         aria-label="Mobile recipe navigation"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-        className="no-print fixed bottom-0 left-0 right-0 z-30 border-t border-paper-border bg-white shadow-[0_-1px_6px_rgba(0,0,0,0.06)] md:hidden"
+        className="no-print fixed bottom-0 left-0 right-0 z-30 border-t border-paper-border bg-white shadow-[0_-2px_10px_rgba(11,87,208,0.06)] md:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-3 items-center px-4 py-1.5">
           <button
             type="button"
             onClick={onBack}
-            className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-medium text-ink-muted hover:text-ink"
+            className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-semibold text-ink-muted hover:text-ink"
           >
             <span className="flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-m3-surface-container-high">
               <ArrowLeft className="h-5 w-5" />
@@ -1312,9 +1313,9 @@ export function RecipeDetail({
           <button
             type="button"
             onClick={() => setCookModeOpen(true)}
-            className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-semibold text-m3-on-secondary-container"
+            className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-bold text-m3-primary"
           >
-            <span className="flex h-8 w-16 items-center justify-center rounded-full bg-m3-secondary-container text-m3-on-secondary-container">
+            <span className="flex h-8 w-16 items-center justify-center rounded-[14px] bg-m3-primary text-white shadow-sm">
               <ChefHat className="h-5 w-5" />
             </span>
             <span>Cook</span>
@@ -1323,7 +1324,7 @@ export function RecipeDetail({
           <button
             type="button"
             onClick={() => onEdit(recipe)}
-            className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-medium text-ink-muted hover:text-ink"
+            className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-semibold text-ink-muted hover:text-ink"
           >
             <span className="flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-m3-surface-container-high">
               <Pencil className="h-5 w-5" />
