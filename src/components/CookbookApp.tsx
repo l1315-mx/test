@@ -973,65 +973,46 @@ export function CookbookApp() {
         </button>
       )}
 
-      {/* Material 3 Navigation Bar (Phones Only; Tablets & Laptops use Top App Bar + FAB) */}
+      {/* Static Material 3 Bottom Navigation Bar (Phones Only; 3 simple actions) */}
       {!selectedRecipe && (
         <nav
-          aria-label="Mobile recipe box controls"
+          aria-label="Mobile recipe box navigation"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-          className="no-print animate-slide-up fixed inset-x-0 bottom-0 z-30 border-t border-paper-border bg-m3-surface-container-low/95 shadow-[0_-2px_12px_rgba(0,0,0,0.06)] backdrop-blur-md md:hidden"
+          className="no-print fixed bottom-0 left-0 right-0 z-30 border-t border-paper-border bg-white shadow-[0_-1px_6px_rgba(0,0,0,0.06)] md:hidden"
         >
-          <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 py-2">
+          <div className="mx-auto grid max-w-md grid-cols-3 items-center px-4 py-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                setTimeout(() => document.getElementById('cookbook-search')?.focus(), 150);
+              }}
+              className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-medium text-ink-muted hover:text-ink"
+            >
+              <span className="flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-m3-surface-container-high">
+                <Search className="h-5 w-5" />
+              </span>
+              <span>Search</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'manual', recipe: null })}
-              className="m3-btn group flex flex-col items-center justify-center gap-1 py-0.5 text-xs font-semibold text-m3-on-secondary-container"
+              className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-semibold text-m3-on-secondary-container"
             >
-              <span className="flex h-8 w-16 items-center justify-center rounded-full bg-m3-secondary-container text-m3-on-secondary-container shadow-sm transition-colors">
-                <Plus className="h-4 w-4" />
+              <span className="flex h-8 w-16 items-center justify-center rounded-full bg-m3-secondary-container text-m3-on-secondary-container">
+                <Plus className="h-5 w-5" />
               </span>
-              <span>New</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setEditorState({ open: true, mode: 'scan', recipe: null })}
-              className="m3-btn group flex flex-col items-center justify-center gap-1 py-0.5 text-xs font-medium text-ink-muted hover:text-ink"
-            >
-              <span className="flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-m3-surface-container-high">
-                <FileImage className="h-4 w-4 text-herb" />
-              </span>
-              <span>Scan</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setEditorState({ open: true, mode: 'url', recipe: null })}
-              className="m3-btn group flex flex-col items-center justify-center gap-1 py-0.5 text-xs font-medium text-ink-muted hover:text-ink"
-            >
-              <span className="flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-m3-surface-container-high">
-                <Globe className="h-4 w-4 text-m3-primary" />
-              </span>
-              <span>URL</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setEditorState({ open: true, mode: 'html', recipe: null })}
-              className="m3-btn group flex flex-col items-center justify-center gap-1 py-0.5 text-xs font-medium text-ink-muted hover:text-ink"
-            >
-              <span className="flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-m3-surface-container-high">
-                <FileCode className="h-4 w-4 text-herb" />
-              </span>
-              <span>HTML</span>
+              <span>Add</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="m3-btn group flex flex-col items-center justify-center gap-1 py-0.5 text-xs font-medium text-ink-muted hover:text-ink"
+              className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-medium text-ink-muted hover:text-ink"
             >
               <span className="flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-m3-surface-container-high">
-                <Settings className="h-4 w-4 text-ink-muted" />
+                <Settings className="h-5 w-5" />
               </span>
               <span>Settings</span>
             </button>
@@ -1054,6 +1035,14 @@ export function CookbookApp() {
             setSelectedRecipeId(savedId);
           }}
           onOfflineSaved={handleOfflineRecipeSaved}
+          onDelete={
+            editorState.recipe
+              ? async (r) => {
+                  setEditorState({ open: false, mode: 'manual', recipe: null });
+                  await handleDeleteRecipe(r);
+                }
+              : undefined
+          }
         />
       )}
 

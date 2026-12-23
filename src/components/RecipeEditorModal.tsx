@@ -38,6 +38,7 @@ interface RecipeEditorModalProps {
   onClose: () => void;
   onSaved: (recipeId: string) => Promise<void> | void;
   onOfflineSaved: (recipe: Recipe) => void;
+  onDelete?: (recipe: Recipe) => Promise<void> | void;
 }
 
 interface PendingScan {
@@ -54,6 +55,7 @@ export function RecipeEditorModal({
   onClose,
   onSaved,
   onOfflineSaved,
+  onDelete,
 }: RecipeEditorModalProps) {
   const [activeTab, setActiveTab] = useState<EditorStartMode>(
     existingRecipe ? 'manual' : mode
@@ -532,7 +534,7 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('manual')}
-                  className={`m3-btn inline-flex items-center gap-1.5 px-3.5 py-2 ${
+                  className={`m3-btn inline-flex items-center gap-1 px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
                     activeTab === 'manual'
                       ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
@@ -544,7 +546,7 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('scan')}
-                  className={`m3-btn inline-flex items-center gap-1.5 border-l border-m3-outline-variant px-3.5 py-2 ${
+                  className={`m3-btn inline-flex items-center gap-1 border-l border-m3-outline-variant px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
                     activeTab === 'scan'
                       ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
@@ -556,7 +558,7 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('url')}
-                  className={`m3-btn inline-flex items-center gap-1.5 border-l border-m3-outline-variant px-3.5 py-2 ${
+                  className={`m3-btn inline-flex items-center gap-1 border-l border-m3-outline-variant px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
                     activeTab === 'url'
                       ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
@@ -568,7 +570,7 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('html')}
-                  className={`m3-btn inline-flex items-center gap-1.5 border-l border-m3-outline-variant px-3.5 py-2 ${
+                  className={`m3-btn inline-flex items-center gap-1 border-l border-m3-outline-variant px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
                     activeTab === 'html'
                       ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
@@ -1228,27 +1230,49 @@ export function RecipeEditorModal({
               </div>
 
               {/* Sticky Form Footer */}
-              <footer className="flex items-center justify-end gap-2.5 border-t border-paper-border bg-paper-card px-6 py-4">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="m3-btn rounded-full border border-paper-border bg-white px-5 py-2.5 text-sm font-semibold text-ink-muted hover:bg-card-manila hover:text-ink"
-                >
-                  Cancel
-                </button>
-                <button
-                  id="save-recipe-submit"
-                  type="submit"
-                  disabled={saving}
-                  className="m3-btn inline-flex items-center gap-2 rounded-full bg-terracotta px-6 py-2.5 text-sm font-semibold text-white shadow-card hover:bg-terracotta-hover hover:shadow-card-hover disabled:opacity-60"
-                >
-                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {saving
-                    ? 'Saving…'
-                    : existingRecipe
-                      ? 'Save Changes'
-                      : 'Save to Cookbook'}
-                </button>
+              <footer className="flex items-center justify-between gap-2.5 border-t border-paper-border bg-paper-card px-5 py-4 sm:px-6">
+                <div>
+                  {existingRecipe && onDelete && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Delete "${existingRecipe.title}" from the family recipe box?`
+                          )
+                        ) {
+                          onDelete(existingRecipe);
+                        }
+                      }}
+                      className="m3-btn inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium text-m3-error hover:bg-m3-error-container"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="m3-btn rounded-full border border-m3-outline-variant bg-white px-4 py-2.5 text-sm font-semibold text-ink-muted hover:bg-m3-surface-container-high hover:text-ink sm:px-5"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    id="save-recipe-submit"
+                    type="submit"
+                    disabled={saving}
+                    className="m3-btn inline-flex items-center gap-2 rounded-full bg-m3-primary px-5 py-2.5 text-sm font-semibold text-white shadow-card hover:bg-m3-primary-hover hover:shadow-card-hover disabled:opacity-60 sm:px-6"
+                  >
+                    {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {saving
+                      ? 'Saving…'
+                      : existingRecipe
+                        ? 'Save Changes'
+                        : 'Save to Cookbook'}
+                  </button>
+                </div>
               </footer>
             </form>
           </div>
