@@ -3,6 +3,7 @@ import { getAdminDb } from '@/lib/firebase-admin';
 import { extractIngredientKeys } from '@/lib/ingredients';
 import { getSessionMember } from '@/lib/passkey-session';
 import { parseRecipeFromHtml } from '@/lib/recipe-html-parser';
+import { analyzeRecipeForTagsAndGroup, mergeSmartTags } from '@/lib/smart-tagging';
 import type { Recipe } from '@/lib/types';
 
 const MAX_BATCH_ITEMS = 15;
@@ -194,6 +195,24 @@ export async function POST(request: Request) {
           cleanSteps.length > 0 ? cleanSteps : ['See ingredients and notes for preparation.'];
 
         const now = new Date().toISOString();
+        const rawDraftTags = Array.isArray(draft.tags)
+          ? draft.tags
+              .filter((t): t is string => typeof t === 'string')
+              .map((t) => t.trim().toLowerCase().slice(0, 40))
+              .filter(Boolean)
+          : [];
+        const smartAnalysis = analyzeRecipeForTagsAndGroup({
+          title,
+          summary: (draft.summary || '').trim().slice(0, 400),
+          ingredientsText: finalIngredients,
+          steps: finalSteps,
+          tags: rawDraftTags,
+          prepMinutes: Math.min(1440, Math.max(0, Number(draft.prepMinutes) || 0)),
+          cookMinutes: Math.min(2880, Math.max(0, Number(draft.cookMinutes) || 0)),
+          collectionNames: appliedCollectionName ? [appliedCollectionName] : [],
+        });
+        const mergedTags = mergeSmartTags(rawDraftTags, smartAnalysis.suggestedTags, 10);
+
         const recipeData: Omit<Recipe, 'id'> = {
           title,
           summary: (draft.summary || '').trim().slice(0, 400),
@@ -209,13 +228,7 @@ export async function POST(request: Request) {
           ingredientsText: finalIngredients,
           ingredientKeys: extractIngredientKeys(finalIngredients),
           steps: finalSteps,
-          tags: Array.isArray(draft.tags)
-            ? draft.tags
-                .filter((t): t is string => typeof t === 'string')
-                .map((t) => t.trim().toLowerCase().slice(0, 40))
-                .filter(Boolean)
-                .slice(0, 20)
-            : [],
+          tags: mergedTags,
           collections: Array.from(itemCollectionIds).slice(0, 20),
           heroImageUrl: heroMediaId ? '' : sanitizeOptionalUrl(draft.heroImageUrl, 1000),
           heroMediaId,

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { extractIngredientKeys } from '@/lib/ingredients';
 import { getSessionMember } from '@/lib/passkey-session';
+import { analyzeRecipeForTagsAndGroup } from '@/lib/smart-tagging';
 import type { Recipe } from '@/lib/types';
 
 function sanitizeOptionalUrl(raw: unknown, maxLen: number): string {
@@ -47,13 +48,35 @@ export async function POST(request: Request) {
     }
 
     const now = new Date().toISOString();
+    const summary = typeof body.summary === 'string' ? body.summary.trim().slice(0, 400) : '';
+    const prepMinutes = Math.min(1440, Math.max(0, Number(body.prepMinutes) || 0));
+    const cookMinutes = Math.min(2880, Math.max(0, Number(body.cookMinutes) || 0));
+    const providedTags = Array.isArray(body.tags)
+      ? body.tags
+          .filter((t): t is string => typeof t === 'string')
+          .map((t) => t.trim().toLowerCase().slice(0, 40))
+          .filter(Boolean)
+          .slice(0, 20)
+      : [];
+    const finalTags =
+      providedTags.length > 0
+        ? providedTags
+        : analyzeRecipeForTagsAndGroup({
+            title,
+            summary,
+            ingredientsText,
+            steps,
+            prepMinutes,
+            cookMinutes,
+          }).suggestedTags;
+
     const recipeData: Omit<Recipe, 'id'> = {
       title,
-      summary: typeof body.summary === 'string' ? body.summary.trim().slice(0, 400) : '',
+      summary,
       sourceName: typeof body.sourceName === 'string' ? body.sourceName.trim().slice(0, 100) : '',
       sourceUrl: sanitizeOptionalUrl(body.sourceUrl, 500),
-      prepMinutes: Math.min(1440, Math.max(0, Number(body.prepMinutes) || 0)),
-      cookMinutes: Math.min(2880, Math.max(0, Number(body.cookMinutes) || 0)),
+      prepMinutes,
+      cookMinutes,
       servings: Math.min(100, Math.max(1, Number(body.servings) || 4)),
       servingsLabel:
         typeof body.servingsLabel === 'string' && body.servingsLabel.trim()
@@ -62,13 +85,7 @@ export async function POST(request: Request) {
       ingredientsText,
       ingredientKeys: extractIngredientKeys(ingredientsText),
       steps,
-      tags: Array.isArray(body.tags)
-        ? body.tags
-            .filter((t): t is string => typeof t === 'string')
-            .map((t) => t.trim().toLowerCase().slice(0, 40))
-            .filter(Boolean)
-            .slice(0, 20)
-        : [],
+      tags: finalTags,
       collections: Array.isArray(body.collections)
         ? body.collections
             .filter((c): c is string => typeof c === 'string')

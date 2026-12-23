@@ -33,6 +33,7 @@ import { formatCookDate, getRecipeCookSummary, RATING_LABELS } from '@/lib/cook-
 import { compressImageFile } from '@/lib/image-compress';
 import { formatScaledIngredient, parseIngredientsText } from '@/lib/ingredients';
 import { enqueueOfflineMutation } from '@/lib/offline-store';
+import { getRecipePrimaryCategory } from '@/lib/smart-tagging';
 import { detectSocialPlatform } from '@/lib/social-recipe-parser';
 import { buildStepIngredientMatcher } from '@/lib/step-ingredients';
 import type { CookNote, FamilyMember, Recipe, RecipeCollection } from '@/lib/types';
@@ -116,6 +117,14 @@ export function RecipeDetail({
   );
   const totalMinutes = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
   const recipeCollections = collections.filter((c) => recipe.collections.includes(c.id));
+  const recipeCategory = useMemo(
+    () =>
+      getRecipePrimaryCategory(
+        recipe,
+        recipeCollections.map((c) => c.name)
+      ),
+    [recipe, recipeCollections]
+  );
 
   const scrollToReviews = () => {
     document.getElementById('cook-reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -373,6 +382,13 @@ export function RecipeDetail({
                   <span className="inline-flex items-center rounded-full bg-m3-primary-container px-3 py-1 text-m3-on-primary-container">
                     From {recipe.sourceName || 'Our Family'}
                   </span>
+                  {recipeCategory.id !== 'other' && (
+                    <span
+                      className={`inline-flex items-center rounded-full px-3 py-1 font-semibold ${recipeCategory.badgeClass}`}
+                    >
+                      {recipeCategory.label}
+                    </span>
+                  )}
                   {cookSummary.totalCooks > 0 && (
                     <button
                       type="button"

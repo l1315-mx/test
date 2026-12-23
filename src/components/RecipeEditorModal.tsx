@@ -12,6 +12,7 @@ import {
   PenLine,
   Plus,
   RotateCw,
+  Sparkles,
   Trash2,
   Upload,
   Video,
@@ -27,6 +28,7 @@ import {
 import { compressImageFile, type CompressedImage } from '@/lib/image-compress';
 import { extractIngredientKeys, parseIngredientsText } from '@/lib/ingredients';
 import { enqueueOfflineMutation } from '@/lib/offline-store';
+import { analyzeRecipeForTagsAndGroup, mergeSmartTags } from '@/lib/smart-tagging';
 import {
   detectSocialPlatform,
   parseRecipeFromSocialText,
@@ -176,6 +178,44 @@ export function RecipeEditorModal({
     [ingredientsText]
   );
   const parsedIngredientCount = parsedPreview.filter((l) => !l.isHeader).length;
+
+  const currentTagsList = useMemo(
+    () =>
+      tagsInput
+        .split(',')
+        .map((t) => t.trim().toLowerCase().replace(/^#/, ''))
+        .filter(Boolean),
+    [tagsInput]
+  );
+
+  const smartAnalysis = useMemo(
+    () =>
+      analyzeRecipeForTagsAndGroup({
+        title,
+        summary,
+        ingredientsText,
+        steps,
+        tags: currentTagsList,
+        prepMinutes: Number(prepMinutes) || 0,
+        cookMinutes: Number(cookMinutes) || 0,
+      }),
+    [title, summary, ingredientsText, steps, currentTagsList, prepMinutes, cookMinutes]
+  );
+
+  const missingSuggestedTags = useMemo(
+    () => smartAnalysis.suggestedTags.filter((t) => !currentTagsList.includes(t)),
+    [smartAnalysis.suggestedTags, currentTagsList]
+  );
+
+  const addSingleSmartTag = (tag: string) => {
+    const merged = mergeSmartTags(currentTagsList, [tag], 20);
+    setTagsInput(merged.join(', '));
+  };
+
+  const applyAllSmartTags = () => {
+    const merged = mergeSmartTags(currentTagsList, smartAnalysis.suggestedTags, 20);
+    setTagsInput(merged.join(', '));
+  };
 
   const hasScanWorkspace = activeTab === 'scan' && scans.length > 0;
 
@@ -1962,19 +2002,59 @@ export function RecipeEditorModal({
                   </button>
                 </div>
 
-                {/* Collections & Tags */}
+                {/* Collections & Smart Tags */}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                      Tags (comma-separated)
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                        Tags (comma-separated)
+                      </label>
+                      {missingSuggestedTags.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={applyAllSmartTags}
+                          className="m3-btn inline-flex items-center gap-1 rounded-full bg-m3-primary-container px-2.5 py-0.5 text-[11px] font-semibold text-m3-on-primary-container hover:brightness-95"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          Auto-fill tags
+                        </button>
+                      )}
+                    </div>
                     <input
                       type="text"
                       value={tagsInput}
                       onChange={(e) => setTagsInput(e.target.value)}
                       placeholder="dinner, chicken, quick, holiday"
-                      className="mt-1.5 w-full rounded-xl border border-paper-border bg-paper-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                      className="m3-input mt-1.5 w-full px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
                     />
+                    {(title.trim() || ingredientsText.trim()) && (
+                      <div className="mt-2 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="text-ink-subtle">Auto-group:</span>
+                          <span
+                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-semibold ${smartAnalysis.primaryCategory.badgeClass}`}
+                          >
+                            {smartAnalysis.primaryCategory.label}
+                          </span>
+                        </div>
+                        {missingSuggestedTags.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-[11px] text-ink-subtle">Suggested:</span>
+                            {missingSuggestedTags.map((tag) => (
+                              <button
+                                key={tag}
+                                type="button"
+                                onClick={() => addSingleSmartTag(tag)}
+                                className="m3-btn inline-flex items-center gap-0.5 rounded-lg border border-m3-outline-variant bg-white px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:border-m3-primary hover:bg-m3-primary-container/50 hover:text-m3-primary"
+                              >
+                                <Plus className="h-2.5 w-2.5" />
+                                #{tag}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {collections.length > 0 && (

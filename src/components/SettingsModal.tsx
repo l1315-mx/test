@@ -15,6 +15,7 @@ import {
   Plus,
   RefreshCw,
   Smartphone,
+  Sparkles,
   Trash2,
   Users,
   WifiOff,
@@ -76,6 +77,9 @@ export function SettingsModal({
   const [newColName, setNewColName] = useState('');
   const [newColDesc, setNewColDesc] = useState('');
   const [savingCol, setSavingCol] = useState(false);
+  const [autoTagging, setAutoTagging] = useState(false);
+  const [createCategoryTabs, setCreateCategoryTabs] = useState(false);
+  const [autoTagMessage, setAutoTagMessage] = useState('');
 
   // Passkey device management
   const [passkeys, setPasskeys] = useState<PasskeyInfo[]>(status.passkeys || []);
@@ -534,6 +538,95 @@ export function SettingsModal({
               the <strong>Share</strong> icon and choose <strong>Add to Home Screen</strong> to
               install this recipe box as a full-screen offline kitchen app.
             </p>
+          </section>
+
+          {/* Intelligent Auto-Tagging & Category Organization */}
+          <section className="border-t border-paper-border pt-6">
+            <div className="flex items-center gap-2 text-sm font-semibold text-m3-primary">
+              <Sparkles className="h-4 w-4" />
+              Intelligent Tagging &amp; Grouping
+            </div>
+            <p className="mt-1.5 text-sm text-ink-muted">
+              Scan all {recipes.length} recipe cards to automatically add culinary tags (like{' '}
+              <code className="font-mono text-xs">#dinner</code>,{' '}
+              <code className="font-mono text-xs">#baking</code>,{' '}
+              <code className="font-mono text-xs">#quick</code>,{' '}
+              <code className="font-mono text-xs">#air-fryer</code>) without removing any tags you
+              already wrote.
+            </p>
+
+            <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-ink-muted">
+              <input
+                type="checkbox"
+                checked={createCategoryTabs}
+                onChange={(e) => setCreateCategoryTabs(e.target.checked)}
+                className="h-4 w-4 rounded border-m3-outline-variant text-m3-primary focus:ring-m3-primary"
+              />
+              <span>
+                Also create custom divider tabs for each detected category (Dinner, Baking,
+                Breakfast, etc.)
+              </span>
+            </label>
+
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={isOffline || autoTagging || recipes.length === 0}
+                onClick={async () => {
+                  setAutoTagging(true);
+                  setAutoTagMessage('');
+                  setSettingsError('');
+                  try {
+                    const res = await fetch('/api/recipes/auto-tag', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        createCategoryCollections: createCategoryTabs,
+                      }),
+                    });
+                    const data = (await res.json()) as {
+                      updatedCount?: number;
+                      totalScanned?: number;
+                      createdCollections?: string[];
+                      error?: string;
+                    };
+                    if (!res.ok) {
+                      setSettingsError(data.error || 'Could not auto-tag recipes.');
+                      return;
+                    }
+                    await onRefresh();
+                    const createdSuffix =
+                      data.createdCollections && data.createdCollections.length > 0
+                        ? ` Created tabs: ${data.createdCollections.join(', ')}.`
+                        : '';
+                    setAutoTagMessage(
+                      `Scanned ${data.totalScanned ?? recipes.length} cards and updated ${data.updatedCount ?? 0}.${createdSuffix}`
+                    );
+                  } catch {
+                    setSettingsError('Network error while auto-tagging recipes.');
+                  } finally {
+                    setAutoTagging(false);
+                  }
+                }}
+                className="m3-btn inline-flex items-center gap-2 rounded-full bg-m3-primary px-5 py-2.5 text-xs font-semibold text-white shadow-card hover:bg-m3-primary-hover disabled:opacity-50"
+              >
+                {autoTagging ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Organizing Recipes…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Auto-Tag All Recipes
+                  </>
+                )}
+              </button>
+
+              {autoTagMessage && (
+                <span className="text-xs font-semibold text-herb">{autoTagMessage}</span>
+              )}
+            </div>
           </section>
 
           {/* Custom Collections */}

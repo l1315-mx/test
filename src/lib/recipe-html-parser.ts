@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import { analyzeRecipeForTagsAndGroup, mergeSmartTags } from './smart-tagging';
 import type { ImportedRecipeDraft } from './types';
 
 function parseIsoDurationMinutes(val: unknown): number {
@@ -276,19 +277,33 @@ export function parseRecipeFromHtml(
       Math.max(0, parseIsoDurationMinutes(rec.totalTime) - prepMinutes);
 
     const heroUrl = resolveOptionalHttpUrl(extractImageUrl(rec.image), effectiveSourceUrl);
+    const jsonTitle = decodeText(String(rec.name || fileFallback)).slice(0, 140);
+    const jsonSummary = decodeText(String(rec.description || '')).slice(0, 400);
+    const jsonIngredients = rawIngredients.join('\n').slice(0, 12000);
+    const jsonSteps = steps.length > 0 ? steps : [''];
+    const rawTags = extractTags(rec);
+    const smartJsonTags = analyzeRecipeForTagsAndGroup({
+      title: jsonTitle,
+      summary: jsonSummary,
+      ingredientsText: jsonIngredients,
+      steps: jsonSteps,
+      tags: rawTags,
+      prepMinutes,
+      cookMinutes,
+    }).suggestedTags;
 
     return {
-      title: decodeText(String(rec.name || fileFallback)).slice(0, 140),
-      summary: decodeText(String(rec.description || '')).slice(0, 400),
+      title: jsonTitle,
+      summary: jsonSummary,
       sourceName: extractAuthorName(rec.author, defaultSourceName).slice(0, 100),
       sourceUrl: effectiveSourceUrl,
       prepMinutes,
       cookMinutes,
       servings: yieldInfo.servings,
       servingsLabel: yieldInfo.label,
-      ingredientsText: rawIngredients.join('\n').slice(0, 12000),
-      steps: steps.length > 0 ? steps : [''],
-      tags: extractTags(rec),
+      ingredientsText: jsonIngredients,
+      steps: jsonSteps,
+      tags: mergeSmartTags(rawTags, smartJsonTags, 10),
       heroImageUrl: heroUrl,
     };
   }
@@ -346,18 +361,31 @@ export function parseRecipeFromHtml(
       .filter(Boolean)
       .slice(0, 80);
 
+    const cleanMTitle = decodeText(mTitle).slice(0, 140);
+    const cleanMSummary = decodeText(mSummary).slice(0, 400);
+    const microIngJoined = microIngredients.join('\n').slice(0, 12000);
+    const microStepsFinal = flatSteps.length > 0 ? flatSteps : [''];
+    const microSmartTags = analyzeRecipeForTagsAndGroup({
+      title: cleanMTitle,
+      summary: cleanMSummary,
+      ingredientsText: microIngJoined,
+      steps: microStepsFinal,
+      prepMinutes: mPrep,
+      cookMinutes: mCook,
+    }).suggestedTags;
+
     return {
-      title: decodeText(mTitle).slice(0, 140),
-      summary: decodeText(mSummary).slice(0, 400),
+      title: cleanMTitle,
+      summary: cleanMSummary,
       sourceName: decodeText(mAuthor).slice(0, 100),
       sourceUrl: effectiveSourceUrl,
       prepMinutes: mPrep,
       cookMinutes: mCook,
       servings: mYield.servings,
       servingsLabel: mYield.label,
-      ingredientsText: microIngredients.join('\n').slice(0, 12000),
-      steps: flatSteps.length > 0 ? flatSteps : [''],
-      tags: [],
+      ingredientsText: microIngJoined,
+      steps: microStepsFinal,
+      tags: microSmartTags,
       heroImageUrl: mImg,
     };
   }
@@ -432,18 +460,31 @@ export function parseRecipeFromHtml(
   const foundAnyStructuredContent =
     heuristicIngredients.length > 0 || heuristicSteps.length > 0;
 
+  const cleanTitle = decodeText(headingTitle).slice(0, 140);
+  const cleanSummary = decodeText(metaDesc).slice(0, 400);
+  const ingredientsJoined = heuristicIngredients.join('\n').slice(0, 12000);
+  const resolvedSteps = heuristicSteps.length > 0 ? heuristicSteps.slice(0, 80) : [''];
+  const smartTags = analyzeRecipeForTagsAndGroup({
+    title: cleanTitle,
+    summary: cleanSummary,
+    ingredientsText: ingredientsJoined,
+    steps: resolvedSteps,
+    prepMinutes: 15,
+    cookMinutes: 30,
+  }).suggestedTags;
+
   return {
-    title: decodeText(headingTitle).slice(0, 140),
-    summary: decodeText(metaDesc).slice(0, 400),
+    title: cleanTitle,
+    summary: cleanSummary,
     sourceName: defaultSourceName,
     sourceUrl: effectiveSourceUrl,
     prepMinutes: 15,
     cookMinutes: 30,
     servings: 4,
     servingsLabel: 'servings',
-    ingredientsText: heuristicIngredients.join('\n').slice(0, 12000),
-    steps: heuristicSteps.length > 0 ? heuristicSteps.slice(0, 80) : [''],
-    tags: [],
+    ingredientsText: ingredientsJoined,
+    steps: resolvedSteps,
+    tags: smartTags,
     heroImageUrl: ogImg,
     warning: foundAnyStructuredContent
       ? 'Extracted from HTML structure—double-check the ingredients, steps, and times before saving.'

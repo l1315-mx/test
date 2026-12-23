@@ -4,22 +4,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
+  CakeSlice,
   Check,
+  ChevronDown,
   ChevronRight,
   Clock,
   CloudUpload,
+  Coffee,
+  CupSoda,
+  Droplets,
   FileCode,
   FileImage,
   Filter,
   Flame,
   Globe,
+  Layers,
   LayoutGrid,
   List,
+  Loader2,
   LogOut,
   Plus,
+  Salad,
+  Sandwich,
   Search,
   Settings,
+  Soup,
+  Sparkles,
   Star,
+  Tag,
   Users,
   Utensils,
   Video,
@@ -34,6 +46,12 @@ import {
   saveOfflineSnapshot,
   syncOfflineMutations,
 } from '@/lib/offline-store';
+import {
+  getRecipePrimaryCategory,
+  groupRecipesByCategory,
+  RECIPE_CATEGORIES,
+  type RecipeCategoryId,
+} from '@/lib/smart-tagging';
 import { extractFirstUrlFromText } from '@/lib/social-recipe-parser';
 import { playTimerChime } from '@/lib/timers';
 import type {
@@ -53,6 +71,32 @@ import { SettingsModal } from './SettingsModal';
 import { TimerBar } from './TimerBar';
 
 const VIEW_MODE_STORAGE_KEY = 'klm-recipe-view-mode';
+const GROUP_MODE_STORAGE_KEY = 'klm-recipe-group-mode';
+
+function CategoryIcon({ id, className = 'h-4 w-4' }: { id: RecipeCategoryId; className?: string }) {
+  switch (id) {
+    case 'dinner':
+      return <Utensils className={className} />;
+    case 'baking':
+      return <CakeSlice className={className} />;
+    case 'breakfast':
+      return <Coffee className={className} />;
+    case 'soups':
+      return <Soup className={className} />;
+    case 'salads-sides':
+      return <Salad className={className} />;
+    case 'lunch':
+      return <Sandwich className={className} />;
+    case 'appetizers':
+      return <Flame className={className} />;
+    case 'sauces':
+      return <Droplets className={className} />;
+    case 'drinks':
+      return <CupSoda className={className} />;
+    default:
+      return <Tag className={className} />;
+  }
+}
 
 export function CookbookApp() {
   const [statusLoading, setStatusLoading] = useState(true);
@@ -81,14 +125,20 @@ export function CookbookApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
 
-  // Search, filters & layout view mode
+  // Search, filters, intelligent grouping & layout view mode
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCollectionId, setActiveCollectionId] = useState<string>('all');
+  const [activeCategoryId, setActiveCategoryId] = useState<RecipeCategoryId | 'all'>('all');
+  const [activeTag, setActiveTag] = useState<string>('');
   const [activeSource, setActiveSource] = useState<string>('all');
   const [selectedIngredients, setSelectedIngredients] = useState<string[]>([]);
   const [ingredientFilterOpen, setIngredientFilterOpen] = useState(false);
   const [ingredientSearch, setIngredientSearch] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [groupByCategory, setGroupByCategory] = useState<boolean>(true);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const [autoTagging, setAutoTagging] = useState(false);
+  const [autoTagNotice, setAutoTagNotice] = useState('');
 
   // Floating kitchen timers
   const [timers, setTimers] = useState<ActiveTimer[]>([]);
@@ -101,13 +151,17 @@ export function CookbookApp() {
     setPendingSyncCount(items.length);
   }, []);
 
-  // Restore persisted grid/list view preference
+  // Restore persisted grid/list view and grouping preferences
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
       if (saved === 'list' || saved === 'grid') {
         setViewMode(saved);
+      }
+      const savedGroup = window.localStorage.getItem(GROUP_MODE_STORAGE_KEY);
+      if (savedGroup === 'true' || savedGroup === 'false') {
+        setGroupByCategory(savedGroup === 'true');
       }
     } catch {
       // Ignore storage errors
@@ -121,6 +175,27 @@ export function CookbookApp() {
     } catch {
       // Ignore storage errors
     }
+  };
+
+  const handleToggleGroupByCategory = () => {
+    setGroupByCategory((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(GROUP_MODE_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const toggleGroupCollapsed = (categoryId: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(categoryId)) next.delete(categoryId);
+      else next.add(categoryId);
+      return next;
+    });
   };
 
   // Register Service Worker & track browser online/offline state
@@ -464,11 +539,47 @@ export function CookbookApp() {
     return list.slice(0, 24);
   }, [availableIngredients, ingredientSearch]);
 
+  const collectionNameById = useMemo(
+    () => new Map(collections.map((c) => [c.id, c.name])),
+    [collections]
+  );
+
+  const recipeCategoryMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getRecipePrimaryCategory>>();
+    for (const r of recipes) {
+      const colNames = r.collections.map((id) => collectionNameById.get(id) || '').filter(Boolean);
+      map.set(r.id, getRecipePrimaryCategory(r, colNames));
+    }
+    return map;
+  }, [recipes, collectionNameById]);
+
+  const smartCategoryCounts = useMemo(() => {
+    const counts = new Map<RecipeCategoryId, number>();
+    for (const r of recipes) {
+      const cat = recipeCategoryMap.get(r.id);
+      if (cat) {
+        counts.set(cat.id, (counts.get(cat.id) || 0) + 1);
+      }
+    }
+    return RECIPE_CATEGORIES.map((cat) => ({
+      category: cat,
+      count: counts.get(cat.id) || 0,
+    })).filter((item) => item.count > 0);
+  }, [recipes, recipeCategoryMap]);
+
   const filteredRecipes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return recipes.filter((r) => {
       if (activeCollectionId !== 'all' && !r.collections.includes(activeCollectionId)) {
         return false;
+      }
+      if (activeCategoryId !== 'all') {
+        const cat = recipeCategoryMap.get(r.id);
+        if (!cat || cat.id !== activeCategoryId) return false;
+      }
+      if (activeTag) {
+        const lowerTags = (r.tags || []).map((t) => t.toLowerCase());
+        if (!lowerTags.includes(activeTag.toLowerCase())) return false;
       }
       if (activeSource !== 'all' && r.sourceName.trim() !== activeSource) {
         return false;
@@ -480,11 +591,13 @@ export function CookbookApp() {
         }
       }
       if (q) {
+        const cat = recipeCategoryMap.get(r.id);
         const searchable = [
           r.title,
           r.summary,
           r.sourceName,
           r.ingredientsText,
+          cat?.label || '',
           ...(r.tags || []),
         ]
           .join(' ')
@@ -493,7 +606,57 @@ export function CookbookApp() {
       }
       return true;
     });
-  }, [recipes, activeCollectionId, activeSource, selectedIngredients, searchQuery]);
+  }, [
+    recipes,
+    activeCollectionId,
+    activeCategoryId,
+    activeTag,
+    activeSource,
+    selectedIngredients,
+    searchQuery,
+    recipeCategoryMap,
+  ]);
+
+  const groupedRecipes = useMemo(
+    () => groupRecipesByCategory(filteredRecipes, collectionNameById),
+    [filteredRecipes, collectionNameById]
+  );
+
+  const handleAutoTagAll = async () => {
+    if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setDataError('Auto-tagging all recipes requires an internet connection.');
+      return;
+    }
+    setAutoTagging(true);
+    setAutoTagNotice('');
+    setDataError('');
+    try {
+      const res = await fetch('/api/recipes/auto-tag', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ createCategoryCollections: false }),
+      });
+      const data = (await res.json()) as {
+        totalScanned?: number;
+        updatedCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setDataError(data.error || 'Could not auto-tag recipes.');
+        return;
+      }
+      await loadCookbookData();
+      setAutoTagNotice(
+        data.updatedCount && data.updatedCount > 0
+          ? `Smart-tagged ${data.updatedCount} of ${data.totalScanned ?? recipes.length} recipe cards.`
+          : `All ${data.totalScanned ?? recipes.length} recipe cards already have smart tags.`
+      );
+    } catch {
+      setDataError('Network error while auto-tagging recipes.');
+    } finally {
+      setAutoTagging(false);
+    }
+  };
 
   const selectedRecipe = useMemo(
     () => recipes.find((r) => r.id === selectedRecipeId) || null,
@@ -574,6 +737,289 @@ export function CookbookApp() {
   }
 
   const currentMember = familyStatus.member;
+
+  const renderRecipeList = (items: Recipe[], showCategoryBadge: boolean) => (
+    <ul className="divide-y divide-card-blue/20 bg-white">
+      {items.map((recipe, idx) => {
+        const totalMins = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
+        const isPendingLocal = recipe.id.startsWith('offline-recipe-');
+        const stats = recipeStatsMap.get(recipe.id);
+        const category = recipeCategoryMap.get(recipe.id);
+        return (
+          <li
+            key={recipe.id}
+            style={{ animationDelay: `${Math.min(idx * 25, 220)}ms` }}
+            className="animate-card-enter"
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedRecipeId(recipe.id)}
+              className="group flex w-full items-center gap-3.5 px-4 py-3 text-left transition-colors duration-150 hover:bg-m3-surface-container-low active:bg-m3-surface-container sm:px-5 sm:py-3.5"
+            >
+              {recipe.heroImageUrl || recipe.heroMediaId ? (
+                <div className="h-12 w-16 shrink-0 overflow-hidden rounded-xl border border-paper-border bg-paper-warm sm:h-14 sm:w-20">
+                  <MediaImage
+                    mediaId={recipe.heroMediaId || undefined}
+                    imageUrl={recipe.heroImageUrl || undefined}
+                    alt={recipe.title}
+                    className="h-full w-full object-cover transition-transform duration-300 ease-m3 group-hover:scale-105"
+                  />
+                </div>
+              ) : (
+                <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-xl bg-m3-surface-container text-m3-primary/70 sm:h-14 sm:w-20">
+                  <Utensils className="h-5 w-5" />
+                </div>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h2 className="truncate text-base font-semibold tracking-tight text-ink transition-colors group-hover:text-m3-primary sm:text-[17px]">
+                    {recipe.title}
+                  </h2>
+                  {showCategoryBadge && category && category.id !== 'other' && (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${category.badgeClass}`}
+                    >
+                      {category.shortLabel}
+                    </span>
+                  )}
+                  {isPendingLocal && (
+                    <span className="inline-flex items-center rounded-full bg-m3-primary-container px-2 py-0.5 text-[10px] font-medium text-m3-on-primary-container">
+                      Pending sync
+                    </span>
+                  )}
+                  {recipe.scanMediaIds.length > 0 && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-herb-soft px-2 py-0.5 text-[10px] font-medium text-herb">
+                      <FileImage className="h-2.5 w-2.5" />
+                      Scan
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-ink-muted">
+                  <span className="truncate font-medium text-m3-primary">
+                    From {recipe.sourceName || 'Family Kitchen'}
+                  </span>
+                  {recipe.summary && (
+                    <span className="hidden truncate text-ink-subtle md:inline">
+                      · {recipe.summary}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted sm:hidden">
+                  {stats && stats.totalCooks > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-mono font-semibold text-amber-800">
+                      {stats.averageRating !== null ? (
+                        <>
+                          <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-500" />
+                          {stats.averageRating.toFixed(1)} · {stats.totalCooks}×
+                        </>
+                      ) : (
+                        <>
+                          <Flame className="h-2.5 w-2.5 text-amber-600" />
+                          {stats.totalCooks}×
+                        </>
+                      )}
+                    </span>
+                  )}
+                  {totalMins > 0 && (
+                    <span className="inline-flex items-center gap-1 font-mono">
+                      <Clock className="h-3 w-3 text-m3-primary" />
+                      {totalMins}m
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1 font-mono">
+                    <Users className="h-3 w-3 text-herb" />
+                    {recipe.servings} {recipe.servingsLabel || 'serv.'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="hidden shrink-0 items-center gap-2 sm:flex">
+                {stats && stats.totalCooks > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 font-mono text-xs font-semibold text-amber-900">
+                    {stats.averageRating !== null ? (
+                      <>
+                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                        {stats.averageRating.toFixed(1)}
+                        <span className="font-normal text-amber-800/75">({stats.totalCooks}×)</span>
+                      </>
+                    ) : (
+                      <>
+                        <Flame className="h-3.5 w-3.5 text-amber-600" />
+                        {stats.totalCooks}×
+                      </>
+                    )}
+                  </span>
+                )}
+                {totalMins > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2.5 py-1 font-mono text-xs text-ink">
+                    <Clock className="h-3.5 w-3.5 text-m3-primary" />
+                    {totalMins} min
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2.5 py-1 font-mono text-xs text-ink">
+                  <Users className="h-3.5 w-3.5 text-herb" />
+                  {recipe.servings} {recipe.servingsLabel || 'serv.'}
+                </span>
+              </div>
+
+              <ChevronRight className="h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-200 ease-m3 group-hover:translate-x-0.5 group-hover:text-m3-primary" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const renderRecipeGrid = (items: Recipe[], showCategoryBadge: boolean) => (
+    <div className="grid gap-5 md:grid-cols-2">
+      {items.map((recipe, idx) => {
+        const totalMins = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
+        const cardNo = String(idx + 1).padStart(3, '0');
+        const topIngredients = (recipe.ingredientKeys || []).slice(0, 4);
+        const isPendingLocal = recipe.id.startsWith('offline-recipe-');
+        const stats = recipeStatsMap.get(recipe.id);
+        const category = recipeCategoryMap.get(recipe.id);
+
+        return (
+          <article
+            key={recipe.id}
+            onClick={() => setSelectedRecipeId(recipe.id)}
+            role="button"
+            tabIndex={0}
+            style={{ animationDelay: `${Math.min(idx * 45, 360)}ms` }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setSelectedRecipeId(recipe.id);
+              }
+            }}
+            className="index-card animate-card-enter group flex cursor-pointer flex-col overflow-hidden transition-all duration-300 ease-m3-emphasized hover:-translate-y-1 hover:shadow-card-hover active:scale-[0.99]"
+          >
+            <div className="index-card-header px-5 pb-3.5 pt-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-ink-subtle">
+                <span className="truncate font-medium text-m3-primary">
+                  From {recipe.sourceName || 'Family Kitchen'}
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {showCategoryBadge && category && category.id !== 'other' && (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${category.badgeClass}`}
+                    >
+                      {category.shortLabel}
+                    </span>
+                  )}
+                  {isPendingLocal && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-m3-primary-container px-2 py-0.5 text-[11px] font-medium text-m3-on-primary-container">
+                      Pending sync
+                    </span>
+                  )}
+                  {recipe.scanMediaIds.length > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-2 py-0.5 text-[11px] font-medium text-herb">
+                      <FileImage className="h-3 w-3" />
+                      Scan
+                    </span>
+                  )}
+                  <span className="font-mono text-[11px] text-ink-subtle">#{cardNo}</span>
+                </div>
+              </div>
+
+              <h2 className="mt-1.5 line-clamp-1 text-xl font-semibold tracking-tight text-ink transition-colors duration-200 group-hover:text-m3-primary">
+                {recipe.title}
+              </h2>
+            </div>
+
+            <div className="index-card-ruled-compact flex flex-1 flex-col justify-between px-5 pb-4 pt-3.5">
+              <div className="flex items-start gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-ink-muted">
+                    {totalMins > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2 py-0.5 font-mono text-[11px] text-ink">
+                        <Clock className="h-3 w-3 text-m3-primary" />
+                        {totalMins} min
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2 py-0.5 font-mono text-[11px] text-ink">
+                      <Users className="h-3 w-3 text-herb" />
+                      {recipe.servings} {recipe.servingsLabel || 'serv.'}
+                    </span>
+                    {stats && stats.totalCooks > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900">
+                        {stats.averageRating !== null ? (
+                          <>
+                            <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                            {stats.averageRating.toFixed(1)} · {stats.totalCooks}×
+                          </>
+                        ) : (
+                          <>
+                            <Flame className="h-3 w-3 text-amber-600" />
+                            {stats.totalCooks}×
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </div>
+
+                  {recipe.summary && (
+                    <p className="mt-2 line-clamp-2 text-sm leading-[28px] text-ink-muted">
+                      {recipe.summary}
+                    </p>
+                  )}
+
+                  {topIngredients.length > 0 && (
+                    <p className="mt-1 truncate text-xs leading-[28px] text-ink-subtle">
+                      {topIngredients.join(' · ')}
+                    </p>
+                  )}
+                </div>
+
+                {(recipe.heroImageUrl || recipe.heroMediaId) && (
+                  <div className="card-photo-frame w-28 shrink-0 sm:w-32">
+                    <div className="aspect-[4/3] overflow-hidden rounded-[10px] bg-paper-warm">
+                      <MediaImage
+                        mediaId={recipe.heroMediaId || undefined}
+                        imageUrl={recipe.heroImageUrl || undefined}
+                        alt={recipe.title}
+                        className="h-full w-full object-cover transition-transform duration-300 ease-m3-emphasized group-hover:scale-[1.05]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-3 flex items-center justify-between gap-2 pt-1 text-xs text-ink-subtle">
+                <div className="flex flex-wrap gap-1.5 truncate">
+                  {recipe.tags.slice(0, 3).map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveTag((prev) => (prev === tag ? '' : tag));
+                      }}
+                      title={`Filter by #${tag}`}
+                      className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${
+                        activeTag.toLowerCase() === tag.toLowerCase()
+                          ? 'bg-m3-primary text-white font-medium'
+                          : 'bg-m3-surface-container-low text-ink-muted hover:bg-m3-primary-container hover:text-m3-on-primary-container'
+                      }`}
+                    >
+                      #{tag}
+                    </button>
+                  ))}
+                </div>
+                <span className="shrink-0 font-semibold text-m3-primary opacity-90 transition-all duration-200 ease-m3 group-hover:translate-x-0.5 group-hover:opacity-100">
+                  Open →
+                </span>
+              </div>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="min-h-screen text-ink">
@@ -743,6 +1189,23 @@ export function CookbookApp() {
             </div>
           )}
 
+          {autoTagNotice && (
+            <div className="animate-view-enter mb-4 flex items-center justify-between gap-3 rounded-2xl border border-herb/25 bg-herb-soft px-4 py-2.5 text-sm font-medium text-herb">
+              <span className="inline-flex items-center gap-2">
+                <Sparkles className="h-4 w-4 shrink-0" />
+                {autoTagNotice}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAutoTagNotice('')}
+                aria-label="Dismiss notice"
+                className="m3-btn rounded-full p-1 hover:bg-white/60"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
           {/* Material 3 Docked Search Bar & Filter Chips */}
           <section aria-label="Search and filter recipes" className="space-y-3.5">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
@@ -754,7 +1217,7 @@ export function CookbookApp() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search recipe cards, ingredients, tags, or family member…"
+                  placeholder="Search recipe cards, categories, ingredients, or tags…"
                   className="h-12 w-full rounded-full border border-transparent bg-white pl-12 pr-4 text-sm text-ink shadow-card transition-all duration-200 ease-m3 placeholder:text-ink-subtle hover:shadow-editorial focus:border-m3-primary/40 focus:shadow-editorial focus:outline-none"
                 />
               </div>
@@ -790,6 +1253,22 @@ export function CookbookApp() {
                     Ingredients
                     {selectedIngredients.length > 0 ? ` (${selectedIngredients.length})` : ''}
                   </span>
+                </button>
+
+                {/* Group by Category Toggle Pill */}
+                <button
+                  type="button"
+                  onClick={handleToggleGroupByCategory}
+                  aria-pressed={groupByCategory}
+                  title="Group recipes into culinary categories (Dinner, Baking, Breakfast, etc.)"
+                  className={`m3-btn inline-flex h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium ${
+                    groupByCategory
+                      ? 'border-transparent bg-m3-primary-container text-m3-on-primary-container shadow-card'
+                      : 'border-m3-outline-variant bg-white text-ink-muted shadow-card hover:bg-m3-surface-container-high hover:text-ink'
+                  }`}
+                >
+                  <Layers className="h-4 w-4" />
+                  <span className="hidden sm:inline">Grouped</span>
                 </button>
 
                 {/* Material 3 Segmented Grid / List View Switcher */}
@@ -891,38 +1370,87 @@ export function CookbookApp() {
               </div>
             )}
 
-            {selectedIngredients.length > 0 && !ingredientFilterOpen && (
+            {((selectedIngredients.length > 0 && !ingredientFilterOpen) || activeTag) && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-medium text-ink-muted">Ingredients:</span>
-                {selectedIngredients.map((ing) => (
+                {activeTag && (
                   <button
-                    key={ing}
                     type="button"
-                    onClick={() => toggleIngredientFilter(ing)}
-                    className="m3-btn inline-flex items-center gap-1.5 rounded-lg bg-m3-secondary-container px-3 py-1 text-xs font-medium text-m3-on-secondary-container shadow-sm"
+                    onClick={() => setActiveTag('')}
+                    className="m3-btn inline-flex items-center gap-1.5 rounded-lg bg-m3-primary px-3 py-1 text-xs font-medium text-white shadow-sm"
                   >
-                    {ing}
+                    <Tag className="h-3 w-3" />#{activeTag}
                     <X className="h-3.5 w-3.5" />
                   </button>
-                ))}
+                )}
+                {selectedIngredients.length > 0 && !ingredientFilterOpen && (
+                  <>
+                    <span className="text-xs font-medium text-ink-muted">Ingredients:</span>
+                    {selectedIngredients.map((ing) => (
+                      <button
+                        key={ing}
+                        type="button"
+                        onClick={() => toggleIngredientFilter(ing)}
+                        className="m3-btn inline-flex items-center gap-1.5 rounded-lg bg-m3-secondary-container px-3 py-1 text-xs font-medium text-m3-on-secondary-container shadow-sm"
+                      >
+                        {ing}
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    ))}
+                  </>
+                )}
               </div>
             )}
 
-            {/* Official Material 3 Filter Chip Rail (8px chips + leading checkmark) */}
+            {/* Intelligent Category Groups & Custom Collection Tabs Rail */}
             <div className="flex items-center gap-2 overflow-x-auto py-1">
               <button
                 type="button"
-                onClick={() => setActiveCollectionId('all')}
+                onClick={() => {
+                  setActiveCategoryId('all');
+                  setActiveCollectionId('all');
+                }}
                 className={`divider-tab inline-flex shrink-0 items-center gap-1.5 px-3.5 py-1.5 text-sm font-medium ${
-                  activeCollectionId === 'all' ? 'divider-tab-active' : ''
+                  activeCategoryId === 'all' && activeCollectionId === 'all'
+                    ? 'divider-tab-active'
+                    : ''
                 }`}
               >
-                {activeCollectionId === 'all' && (
+                {activeCategoryId === 'all' && activeCollectionId === 'all' && (
                   <Check className="h-3.5 w-3.5 animate-check-pop" />
                 )}
                 All Cards
                 <span className="font-mono text-xs opacity-70">{recipes.length}</span>
               </button>
+
+              {smartCategoryCounts.map(({ category, count }) => {
+                const active = activeCategoryId === category.id;
+                return (
+                  <button
+                    key={category.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveCategoryId(active ? 'all' : category.id);
+                      setActiveCollectionId('all');
+                    }}
+                    className={`divider-tab inline-flex shrink-0 items-center gap-1.5 px-3.5 py-1.5 text-sm font-medium ${
+                      active ? 'divider-tab-active' : ''
+                    }`}
+                  >
+                    {active ? (
+                      <Check className="h-3.5 w-3.5 animate-check-pop" />
+                    ) : (
+                      <CategoryIcon id={category.id} className="h-3.5 w-3.5 opacity-80" />
+                    )}
+                    {category.shortLabel}
+                    <span className="font-mono text-xs opacity-70">{count}</span>
+                  </button>
+                );
+              })}
+
+              {collections.length > 0 && (
+                <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-m3-outline-variant/70" />
+              )}
+
               {collections.map((col) => {
                 const count = recipes.filter((r) => r.collections.includes(col.id)).length;
                 const active = activeCollectionId === col.id;
@@ -930,7 +1458,10 @@ export function CookbookApp() {
                   <button
                     key={col.id}
                     type="button"
-                    onClick={() => setActiveCollectionId(col.id)}
+                    onClick={() => {
+                      setActiveCollectionId(active ? 'all' : col.id);
+                      setActiveCategoryId('all');
+                    }}
                     className={`divider-tab inline-flex shrink-0 items-center gap-1.5 px-3.5 py-1.5 text-sm font-medium ${
                       active ? 'divider-tab-active' : ''
                     }`}
@@ -941,18 +1472,36 @@ export function CookbookApp() {
                   </button>
                 );
               })}
+
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="m3-btn inline-flex shrink-0 items-center gap-1 rounded-lg border border-dashed border-m3-outline-variant bg-white/75 px-3.5 py-1.5 text-sm font-medium text-ink-muted hover:border-m3-primary hover:bg-white hover:text-m3-primary"
+                className="m3-btn inline-flex shrink-0 items-center gap-1 rounded-lg border border-dashed border-m3-outline-variant bg-white/75 px-3 py-1.5 text-sm font-medium text-ink-muted hover:border-m3-primary hover:bg-white hover:text-m3-primary"
               >
                 <Plus className="h-3.5 w-3.5" />
                 New Tab
               </button>
+
+              {recipes.length > 0 && !isOffline && (
+                <button
+                  type="button"
+                  onClick={handleAutoTagAll}
+                  disabled={autoTagging}
+                  title="Automatically analyze and tag all recipes in your recipe box"
+                  className="m3-btn inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-m3-primary-container/75 px-3 py-1.5 text-xs font-semibold text-m3-on-primary-container hover:bg-m3-primary-container disabled:opacity-50"
+                >
+                  {autoTagging ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  {autoTagging ? 'Tagging…' : 'Auto-Tag All'}
+                </button>
+              )}
             </div>
           </section>
 
-          {/* Pure White Material 3 × 3x5 Index Card Grid */}
+          {/* Pure White Material 3 × 3x5 Index Card Box (Grouped or Flat) */}
           {filteredRecipes.length === 0 ? (
             <div className="index-card animate-card-enter mt-8 overflow-hidden !rounded-[24px] shadow-stack">
               <div className="index-card-header px-6 py-5 text-center">
@@ -967,8 +1516,8 @@ export function CookbookApp() {
                 <Utensils className="mx-auto h-9 w-9 text-m3-primary/70" />
                 <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">
                   {recipes.length === 0
-                    ? 'Write your first 3×5 recipe card manually, scan a handwritten card to transcribe, or import from a website or HTML file.'
-                    : 'Try clearing a filter or switching collection chips.'}
+                    ? 'Write your first 3×5 recipe card manually, scan a handwritten card to transcribe, or import from a website, social video, or HTML file.'
+                    : 'Try clearing a filter or switching category chips.'}
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-2.5">
                   {recipes.length > 0 ? (
@@ -977,6 +1526,8 @@ export function CookbookApp() {
                       onClick={() => {
                         setSearchQuery('');
                         setActiveCollectionId('all');
+                        setActiveCategoryId('all');
+                        setActiveTag('');
                         setActiveSource('all');
                         setSelectedIngredients([]);
                       }}
@@ -1009,6 +1560,63 @@ export function CookbookApp() {
                 </div>
               </div>
             </div>
+          ) : groupByCategory && activeCategoryId === 'all' ? (
+            <div key={`grouped-${viewMode}`} className="mt-6 space-y-7">
+              {groupedRecipes.map((group) => {
+                const isCollapsed = collapsedGroups.has(group.category.id);
+                return (
+                  <section
+                    key={group.category.id}
+                    aria-label={`${group.category.label} recipes`}
+                    className="space-y-3.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleGroupCollapsed(group.category.id)}
+                      aria-expanded={!isCollapsed}
+                      className="m3-btn group flex w-full items-center justify-between gap-3 rounded-2xl border border-paper-border bg-white px-4 py-3 text-left shadow-card hover:border-m3-primary/35 hover:bg-m3-surface-container-low sm:px-5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${group.category.badgeClass}`}
+                        >
+                          <CategoryIcon id={group.category.id} className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <h2 className="truncate text-base font-semibold tracking-tight text-ink group-hover:text-m3-primary sm:text-lg">
+                            {group.category.label}
+                          </h2>
+                          <p className="hidden truncate text-xs text-ink-subtle sm:block">
+                            {group.category.description}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        <span className="rounded-full bg-m3-surface-container px-2.5 py-0.5 font-mono text-xs font-semibold text-ink-muted">
+                          {group.recipes.length}{' '}
+                          {group.recipes.length === 1 ? 'card' : 'cards'}
+                        </span>
+                        <ChevronDown
+                          className={`h-4 w-4 text-ink-subtle transition-transform duration-200 ease-m3 ${
+                            isCollapsed ? '-rotate-90' : 'rotate-0'
+                          }`}
+                        />
+                      </div>
+                    </button>
+
+                    {!isCollapsed &&
+                      (viewMode === 'list' ? (
+                        <div className="index-card animate-view-enter overflow-hidden shadow-card">
+                          {renderRecipeList(group.recipes, false)}
+                        </div>
+                      ) : (
+                        renderRecipeGrid(group.recipes, false)
+                      ))}
+                  </section>
+                );
+              })}
+            </div>
           ) : viewMode === 'list' ? (
             <section
               key="list"
@@ -1022,264 +1630,15 @@ export function CookbookApp() {
                 </span>
                 <span className="hidden sm:inline">Tap any row to open card</span>
               </div>
-              <ul className="divide-y divide-card-blue/20 bg-white">
-                {filteredRecipes.map((recipe, idx) => {
-                  const totalMins = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
-                  const isPendingLocal = recipe.id.startsWith('offline-recipe-');
-                  const stats = recipeStatsMap.get(recipe.id);
-                  return (
-                    <li
-                      key={recipe.id}
-                      style={{ animationDelay: `${Math.min(idx * 25, 220)}ms` }}
-                      className="animate-card-enter"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setSelectedRecipeId(recipe.id)}
-                        className="group flex w-full items-center gap-3.5 px-4 py-3 text-left transition-colors duration-150 hover:bg-m3-surface-container-low active:bg-m3-surface-container sm:px-5 sm:py-3.5"
-                      >
-                        {recipe.heroImageUrl || recipe.heroMediaId ? (
-                          <div className="h-12 w-16 shrink-0 overflow-hidden rounded-xl border border-paper-border bg-paper-warm sm:h-14 sm:w-20">
-                            <MediaImage
-                              mediaId={recipe.heroMediaId || undefined}
-                              imageUrl={recipe.heroImageUrl || undefined}
-                              alt={recipe.title}
-                              className="h-full w-full object-cover transition-transform duration-300 ease-m3 group-hover:scale-105"
-                            />
-                          </div>
-                        ) : (
-                          <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-xl bg-m3-surface-container text-m3-primary/70 sm:h-14 sm:w-20">
-                            <Utensils className="h-5 w-5" />
-                          </div>
-                        )}
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <h2 className="truncate text-base font-semibold tracking-tight text-ink transition-colors group-hover:text-m3-primary sm:text-[17px]">
-                              {recipe.title}
-                            </h2>
-                            {isPendingLocal && (
-                              <span className="inline-flex items-center rounded-full bg-m3-primary-container px-2 py-0.5 text-[10px] font-medium text-m3-on-primary-container">
-                                Pending sync
-                              </span>
-                            )}
-                            {recipe.scanMediaIds.length > 0 && (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-herb-soft px-2 py-0.5 text-[10px] font-medium text-herb">
-                                <FileImage className="h-2.5 w-2.5" />
-                                Scan
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-ink-muted">
-                            <span className="truncate font-medium text-m3-primary">
-                              From {recipe.sourceName || 'Family Kitchen'}
-                            </span>
-                            {recipe.summary && (
-                              <span className="hidden truncate text-ink-subtle md:inline">
-                                · {recipe.summary}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted sm:hidden">
-                            {stats && stats.totalCooks > 0 && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-mono font-semibold text-amber-800">
-                                {stats.averageRating !== null ? (
-                                  <>
-                                    <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-500" />
-                                    {stats.averageRating.toFixed(1)} · {stats.totalCooks}×
-                                  </>
-                                ) : (
-                                  <>
-                                    <Flame className="h-2.5 w-2.5 text-amber-600" />
-                                    {stats.totalCooks}×
-                                  </>
-                                )}
-                              </span>
-                            )}
-                            {totalMins > 0 && (
-                              <span className="inline-flex items-center gap-1 font-mono">
-                                <Clock className="h-3 w-3 text-m3-primary" />
-                                {totalMins}m
-                              </span>
-                            )}
-                            <span className="inline-flex items-center gap-1 font-mono">
-                              <Users className="h-3 w-3 text-herb" />
-                              {recipe.servings} {recipe.servingsLabel || 'serv.'}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="hidden shrink-0 items-center gap-2 sm:flex">
-                          {stats && stats.totalCooks > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 font-mono text-xs font-semibold text-amber-900">
-                              {stats.averageRating !== null ? (
-                                <>
-                                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
-                                  {stats.averageRating.toFixed(1)}
-                                  <span className="font-normal text-amber-800/75">
-                                    ({stats.totalCooks}×)
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <Flame className="h-3.5 w-3.5 text-amber-600" />
-                                  {stats.totalCooks}×
-                                </>
-                              )}
-                            </span>
-                          )}
-                          {totalMins > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2.5 py-1 font-mono text-xs text-ink">
-                              <Clock className="h-3.5 w-3.5 text-m3-primary" />
-                              {totalMins} min
-                            </span>
-                          )}
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2.5 py-1 font-mono text-xs text-ink">
-                            <Users className="h-3.5 w-3.5 text-herb" />
-                            {recipe.servings} {recipe.servingsLabel || 'serv.'}
-                          </span>
-                        </div>
-
-                        <ChevronRight className="h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-200 ease-m3 group-hover:translate-x-0.5 group-hover:text-m3-primary" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              {renderRecipeList(filteredRecipes, true)}
             </section>
           ) : (
             <section
               key="grid"
               aria-label="Family recipe cards"
-              className="mt-5 grid gap-5 md:grid-cols-2"
+              className="mt-5"
             >
-              {filteredRecipes.map((recipe, idx) => {
-                const totalMins = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
-                const cardNo = String(idx + 1).padStart(3, '0');
-                const topIngredients = (recipe.ingredientKeys || []).slice(0, 4);
-                const isPendingLocal = recipe.id.startsWith('offline-recipe-');
-                const stats = recipeStatsMap.get(recipe.id);
-
-                return (
-                  <article
-                    key={recipe.id}
-                    onClick={() => setSelectedRecipeId(recipe.id)}
-                    role="button"
-                    tabIndex={0}
-                    style={{ animationDelay: `${Math.min(idx * 45, 360)}ms` }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedRecipeId(recipe.id);
-                      }
-                    }}
-                    className="index-card animate-card-enter group flex cursor-pointer flex-col overflow-hidden transition-all duration-300 ease-m3-emphasized hover:-translate-y-1 hover:shadow-card-hover active:scale-[0.99]"
-                  >
-                    <div className="index-card-header px-5 pb-3.5 pt-4">
-                      <div className="flex items-center justify-between gap-2 text-xs text-ink-subtle">
-                        <span className="truncate font-medium text-m3-primary">
-                          From {recipe.sourceName || 'Family Kitchen'}
-                        </span>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {isPendingLocal && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-m3-primary-container px-2 py-0.5 text-[11px] font-medium text-m3-on-primary-container">
-                              Pending sync
-                            </span>
-                          )}
-                          {recipe.scanMediaIds.length > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-2 py-0.5 text-[11px] font-medium text-herb">
-                              <FileImage className="h-3 w-3" />
-                              Scan
-                            </span>
-                          )}
-                          <span className="font-mono text-[11px] text-ink-subtle">#{cardNo}</span>
-                        </div>
-                      </div>
-
-                      <h2 className="mt-1.5 line-clamp-1 text-xl font-semibold tracking-tight text-ink transition-colors duration-200 group-hover:text-m3-primary">
-                        {recipe.title}
-                      </h2>
-                    </div>
-
-                    <div className="index-card-ruled-compact flex flex-1 flex-col justify-between px-5 pb-4 pt-3.5">
-                      <div className="flex items-start gap-4">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-ink-muted">
-                            {totalMins > 0 && (
-                              <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2 py-0.5 font-mono text-[11px] text-ink">
-                                <Clock className="h-3 w-3 text-m3-primary" />
-                                {totalMins} min
-                              </span>
-                            )}
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2 py-0.5 font-mono text-[11px] text-ink">
-                              <Users className="h-3 w-3 text-herb" />
-                              {recipe.servings} {recipe.servingsLabel || 'serv.'}
-                            </span>
-                            {stats && stats.totalCooks > 0 && (
-                              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900">
-                                {stats.averageRating !== null ? (
-                                  <>
-                                    <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
-                                    {stats.averageRating.toFixed(1)} · {stats.totalCooks}×
-                                  </>
-                                ) : (
-                                  <>
-                                    <Flame className="h-3 w-3 text-amber-600" />
-                                    {stats.totalCooks}×
-                                  </>
-                                )}
-                              </span>
-                            )}
-                          </div>
-
-                          {recipe.summary && (
-                            <p className="mt-2 line-clamp-2 text-sm leading-[28px] text-ink-muted">
-                              {recipe.summary}
-                            </p>
-                          )}
-
-                          {topIngredients.length > 0 && (
-                            <p className="mt-1 truncate text-xs leading-[28px] text-ink-subtle">
-                              {topIngredients.join(' · ')}
-                            </p>
-                          )}
-                        </div>
-
-                        {(recipe.heroImageUrl || recipe.heroMediaId) && (
-                          <div className="card-photo-frame w-28 shrink-0 sm:w-32">
-                            <div className="aspect-[4/3] overflow-hidden rounded-[10px] bg-paper-warm">
-                              <MediaImage
-                                mediaId={recipe.heroMediaId || undefined}
-                                imageUrl={recipe.heroImageUrl || undefined}
-                                alt={recipe.title}
-                                className="h-full w-full object-cover transition-transform duration-300 ease-m3-emphasized group-hover:scale-[1.05]"
-                              />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-between gap-2 pt-1 text-xs text-ink-subtle">
-                        <div className="flex flex-wrap gap-1.5 truncate">
-                          {recipe.tags.slice(0, 3).map((tag) => (
-                            <span
-                              key={tag}
-                              className="rounded-md bg-m3-surface-container-low px-2 py-0.5 text-[11px] text-ink-muted"
-                            >
-                              #{tag}
-                            </span>
-                          ))}
-                        </div>
-                        <span className="shrink-0 font-semibold text-m3-primary opacity-90 transition-all duration-200 ease-m3 group-hover:translate-x-0.5 group-hover:opacity-100">
-                          Open →
-                        </span>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
+              {renderRecipeGrid(filteredRecipes, true)}
             </section>
           )}
         </main>

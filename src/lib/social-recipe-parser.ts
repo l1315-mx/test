@@ -1,3 +1,4 @@
+import { analyzeRecipeForTagsAndGroup, mergeSmartTags } from './smart-tagging';
 import type { ImportedRecipeDraft } from './types';
 
 export type SocialPlatform =
@@ -550,6 +551,18 @@ export function parseRecipeFromSocialText(input: SocialTextParseInput): Imported
     warning = 'Extracted ingredients from the post — add or verify the directions below.';
   }
 
+  const ingredientsJoined = finalIngredients.slice(0, 120).join('\n');
+  const resolvedSteps = finalSteps.length > 0 ? finalSteps.slice(0, 80) : [''];
+  const smartTags = analyzeRecipeForTagsAndGroup({
+    title,
+    summary,
+    ingredientsText: ingredientsJoined,
+    steps: resolvedSteps,
+    tags,
+    prepMinutes: resolvedPrep,
+    cookMinutes: resolvedCook,
+  }).suggestedTags;
+
   return {
     title,
     summary,
@@ -559,9 +572,9 @@ export function parseRecipeFromSocialText(input: SocialTextParseInput): Imported
     cookMinutes: resolvedCook,
     servings,
     servingsLabel,
-    ingredientsText: finalIngredients.slice(0, 120).join('\n'),
-    steps: finalSteps.length > 0 ? finalSteps.slice(0, 80) : [''],
-    tags,
+    ingredientsText: ingredientsJoined,
+    steps: resolvedSteps,
+    tags: mergeSmartTags(tags, smartTags, 10),
     heroImageUrl: (input.heroImageUrl || '').trim(),
     warning,
   };
