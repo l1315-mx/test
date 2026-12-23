@@ -4,12 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Check,
+  ChevronRight,
   Clock,
   CloudUpload,
   FileCode,
   FileImage,
   Filter,
   Globe,
+  LayoutGrid,
+  List,
   LogOut,
   Plus,
   Search,
@@ -42,6 +45,8 @@ import { RecipeEditorModal, type EditorStartMode } from './RecipeEditorModal';
 import { SettingsModal } from './SettingsModal';
 import { TimerBar } from './TimerBar';
 
+const VIEW_MODE_STORAGE_KEY = 'klm-recipe-view-mode';
+
 export function CookbookApp() {
   const [statusLoading, setStatusLoading] = useState(true);
   const [familyStatus, setFamilyStatus] = useState<FamilyStatus | null>(null);
@@ -66,13 +71,14 @@ export function CookbookApp() {
   }>({ open: false, mode: 'manual', recipe: null });
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // Search & filters
+  // Search, filters & layout view mode
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCollectionId, setActiveCollectionId] = useState<string>('all');
   const [activeSource, setActiveSource] = useState<string>('all');
   const [selectedIngredients, setSelectedIngredients] = useState<string[]>([]);
   const [ingredientFilterOpen, setIngredientFilterOpen] = useState(false);
   const [ingredientSearch, setIngredientSearch] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   // Floating kitchen timers
   const [timers, setTimers] = useState<ActiveTimer[]>([]);
@@ -84,6 +90,28 @@ export function CookbookApp() {
     const items = await listOfflineMutations();
     setPendingSyncCount(items.length);
   }, []);
+
+  // Restore persisted grid/list view preference
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+      if (saved === 'list' || saved === 'grid') {
+        setViewMode(saved);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleSetViewMode = (nextMode: 'grid' | 'list') => {
+    setViewMode(nextMode);
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, nextMode);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   // Register Service Worker & track browser online/offline state
   useEffect(() => {
@@ -633,7 +661,7 @@ export function CookbookApp() {
                 />
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {availableSources.length > 0 && (
                   <select
                     aria-label="Filter by source"
@@ -665,6 +693,44 @@ export function CookbookApp() {
                     {selectedIngredients.length > 0 ? ` (${selectedIngredients.length})` : ''}
                   </span>
                 </button>
+
+                {/* Material 3 Segmented Grid / List View Switcher */}
+                <div
+                  role="group"
+                  aria-label="Recipe layout view"
+                  className="ml-auto inline-flex h-11 overflow-hidden rounded-full border border-m3-outline-variant bg-white shadow-card sm:ml-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleSetViewMode('grid')}
+                    aria-pressed={viewMode === 'grid'}
+                    aria-label="Grid view"
+                    title="Grid view"
+                    className={`m3-btn inline-flex items-center gap-1.5 px-3.5 text-sm font-medium ${
+                      viewMode === 'grid'
+                        ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
+                        : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    <LayoutGrid className="h-4 w-4" />
+                    <span className="hidden lg:inline">Grid</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSetViewMode('list')}
+                    aria-pressed={viewMode === 'list'}
+                    aria-label="List view"
+                    title="List view"
+                    className={`m3-btn inline-flex items-center gap-1.5 border-l border-m3-outline-variant px-3.5 text-sm font-medium ${
+                      viewMode === 'list'
+                        ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
+                        : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    <List className="h-4 w-4" />
+                    <span className="hidden lg:inline">List</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -845,8 +911,118 @@ export function CookbookApp() {
                 </div>
               </div>
             </div>
+          ) : viewMode === 'list' ? (
+            <section
+              key="list"
+              aria-label="Family recipe cards list"
+              className="index-card animate-view-enter mt-5 overflow-hidden shadow-card"
+            >
+              <div className="index-card-header flex items-center justify-between px-5 py-3 text-xs font-medium text-ink-subtle">
+                <span>
+                  Showing <strong className="text-ink">{filteredRecipes.length}</strong>{' '}
+                  {filteredRecipes.length === 1 ? 'recipe' : 'recipes'}
+                </span>
+                <span className="hidden sm:inline">Tap any row to open card</span>
+              </div>
+              <ul className="divide-y divide-card-blue/20 bg-white">
+                {filteredRecipes.map((recipe, idx) => {
+                  const totalMins = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
+                  const isPendingLocal = recipe.id.startsWith('offline-recipe-');
+                  return (
+                    <li
+                      key={recipe.id}
+                      style={{ animationDelay: `${Math.min(idx * 25, 220)}ms` }}
+                      className="animate-card-enter"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRecipeId(recipe.id)}
+                        className="group flex w-full items-center gap-3.5 px-4 py-3 text-left transition-colors duration-150 hover:bg-m3-surface-container-low active:bg-m3-surface-container sm:px-5 sm:py-3.5"
+                      >
+                        {recipe.heroImageUrl || recipe.heroMediaId ? (
+                          <div className="h-12 w-16 shrink-0 overflow-hidden rounded-xl border border-paper-border bg-paper-warm sm:h-14 sm:w-20">
+                            <MediaImage
+                              mediaId={recipe.heroMediaId || undefined}
+                              imageUrl={recipe.heroImageUrl || undefined}
+                              alt={recipe.title}
+                              className="h-full w-full object-cover transition-transform duration-300 ease-m3 group-hover:scale-105"
+                            />
+                          </div>
+                        ) : (
+                          <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-xl bg-m3-surface-container text-m3-primary/70 sm:h-14 sm:w-20">
+                            <Utensils className="h-5 w-5" />
+                          </div>
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h2 className="truncate text-base font-semibold tracking-tight text-ink transition-colors group-hover:text-m3-primary sm:text-[17px]">
+                              {recipe.title}
+                            </h2>
+                            {isPendingLocal && (
+                              <span className="inline-flex items-center rounded-full bg-m3-primary-container px-2 py-0.5 text-[10px] font-medium text-m3-on-primary-container">
+                                Pending sync
+                              </span>
+                            )}
+                            {recipe.scanMediaIds.length > 0 && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-herb-soft px-2 py-0.5 text-[10px] font-medium text-herb">
+                                <FileImage className="h-2.5 w-2.5" />
+                                Scan
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-ink-muted">
+                            <span className="truncate font-medium text-m3-primary">
+                              From {recipe.sourceName || 'Family Kitchen'}
+                            </span>
+                            {recipe.summary && (
+                              <span className="hidden truncate text-ink-subtle md:inline">
+                                · {recipe.summary}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="mt-1 flex items-center gap-2 text-[11px] text-ink-muted sm:hidden">
+                            {totalMins > 0 && (
+                              <span className="inline-flex items-center gap-1 font-mono">
+                                <Clock className="h-3 w-3 text-m3-primary" />
+                                {totalMins}m
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-1 font-mono">
+                              <Users className="h-3 w-3 text-herb" />
+                              {recipe.servings} {recipe.servingsLabel || 'serv.'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="hidden shrink-0 items-center gap-2 sm:flex">
+                          {totalMins > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2.5 py-1 font-mono text-xs text-ink">
+                              <Clock className="h-3.5 w-3.5 text-m3-primary" />
+                              {totalMins} min
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2.5 py-1 font-mono text-xs text-ink">
+                            <Users className="h-3.5 w-3.5 text-herb" />
+                            {recipe.servings} {recipe.servingsLabel || 'serv.'}
+                          </span>
+                        </div>
+
+                        <ChevronRight className="h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-200 ease-m3 group-hover:translate-x-0.5 group-hover:text-m3-primary" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           ) : (
-            <section aria-label="Family recipe cards" className="mt-5 grid gap-5 md:grid-cols-2">
+            <section
+              key="grid"
+              aria-label="Family recipe cards"
+              className="mt-5 grid gap-5 md:grid-cols-2"
+            >
               {filteredRecipes.map((recipe, idx) => {
                 const totalMins = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
                 const cardNo = String(idx + 1).padStart(3, '0');
