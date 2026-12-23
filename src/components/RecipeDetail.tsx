@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Camera,
@@ -15,6 +15,7 @@ import {
   Plus,
   Printer,
   RotateCw,
+  Scale,
   Timer,
   Trash2,
   Users,
@@ -25,7 +26,7 @@ import {
 import { compressImageFile } from '@/lib/image-compress';
 import { formatScaledIngredient, parseIngredientsText } from '@/lib/ingredients';
 import { enqueueOfflineMutation } from '@/lib/offline-store';
-import { parseStepTimers } from '@/lib/timers';
+import { buildStepIngredientMatcher } from '@/lib/step-ingredients';
 import type { CookNote, FamilyMember, Recipe, RecipeCollection } from '@/lib/types';
 import { CookModeOverlay } from './CookModeOverlay';
 import { MediaImage, primeMediaCache } from './MediaImage';
@@ -60,6 +61,7 @@ export function RecipeDetail({
   const [targetServings, setTargetServings] = useState<number>(recipe.servings || 4);
   const [checkedIngredients, setCheckedIngredients] = useState<Set<number>>(new Set());
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
+  const [showInlineAmounts, setShowInlineAmounts] = useState(true);
   const [cookModeOpen, setCookModeOpen] = useState(false);
 
   const [scansModalOpen, setScansModalOpen] = useState(false);
@@ -78,7 +80,14 @@ export function RecipeDetail({
 
   const baseServings = Math.max(1, recipe.servings || 4);
   const scale = targetServings / baseServings;
-  const parsedIngredients = parseIngredientsText(recipe.ingredientsText);
+  const parsedIngredients = useMemo(
+    () => parseIngredientsText(recipe.ingredientsText),
+    [recipe.ingredientsText]
+  );
+  const parseStep = useMemo(
+    () => buildStepIngredientMatcher(recipe.ingredientsText, scale),
+    [recipe.ingredientsText, scale]
+  );
   const totalMinutes = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
   const recipeCollections = collections.filter((c) => recipe.collections.includes(c.id));
 
@@ -550,25 +559,41 @@ export function RecipeDetail({
 
           {/* Preparation Steps Column */}
           <section className="md:col-span-7 lg:col-span-8">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold tracking-tight text-m3-primary">
                 Directions
               </h2>
-              {checkedSteps.size > 0 && (
+              <div className="no-print flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setCheckedSteps(new Set())}
-                  className="no-print m3-btn rounded-full px-2.5 py-1 text-xs font-medium text-m3-primary hover:bg-m3-primary-container/60"
+                  onClick={() => setShowInlineAmounts((v) => !v)}
+                  aria-pressed={showInlineAmounts}
+                  title="Intelligently show scaled ingredient amounts inline with directions"
+                  className={`m3-btn inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                    showInlineAmounts
+                      ? 'border-transparent bg-m3-primary-container text-m3-on-primary-container'
+                      : 'border-m3-outline-variant bg-white text-ink-muted hover:text-ink'
+                  }`}
                 >
-                  Reset steps
+                  <Scale className="h-3.5 w-3.5" />
+                  Inline amounts
                 </button>
-              )}
+                {checkedSteps.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCheckedSteps(new Set())}
+                    className="m3-btn rounded-full px-2.5 py-1 text-xs font-medium text-m3-primary hover:bg-m3-primary-container/60"
+                  >
+                    Reset steps
+                  </button>
+                )}
+              </div>
             </div>
 
             <ol className="mt-4 space-y-4">
               {recipe.steps.map((step, idx) => {
                 const checked = checkedSteps.has(idx);
-                const segments = parseStepTimers(step);
+                const segments = parseStep(step, showInlineAmounts);
                 return (
                   <li
                     key={idx}
@@ -593,24 +618,52 @@ export function RecipeDetail({
                       </button>
 
                       <p className="flex-1 text-[16px] leading-[32px] text-ink">
-                        {segments.map((seg, sIdx) =>
-                          seg.type === 'timer' && seg.seconds ? (
-                            <button
-                              key={sIdx}
-                              type="button"
-                              onClick={() =>
-                                onStartTimer(seg.seconds!, seg.label || seg.text, recipe.title)
-                              }
-                              title={`Start ${seg.text} timer`}
-                              className="m3-btn mx-0.5 inline-flex items-center gap-1 rounded-lg bg-herb-soft px-2.5 py-0.5 font-mono text-xs font-semibold text-herb hover:bg-herb hover:text-white"
-                            >
-                              <Timer className="no-print h-3.5 w-3.5" />
-                              {seg.text}
-                            </button>
-                          ) : (
-                            <span key={sIdx}>{seg.text}</span>
-                          )
-                        )}
+                        {segments.map((seg, sIdx) => {
+                          if (seg.type === 'timer' && seg.seconds) {
+                            return (
+                              <button
+                                key={sIdx}
+                                type="button"
+                                onClick={() =>
+                                  onStartTimer(seg.seconds!, seg.label || seg.text, recipe.title)
+                                }
+                                title={`Start ${seg.text} timer`}
+                                className="m3-btn mx-0.5 inline-flex items-center gap-1 rounded-lg bg-herb-soft px-2.5 py-0.5 font-mono text-xs font-semibold text-herb hover:bg-herb hover:text-white"
+                              >
+                                <Timer className="no-print h-3.5 w-3.5" />
+                                {seg.text}
+                              </button>
+                            );
+                          }
+                          if (
+                            seg.type === 'ingredient' &&
+                            seg.amountLabel &&
+                            seg.ingredientIndex !== undefined
+                          ) {
+                            const ingChecked = checkedIngredients.has(seg.ingredientIndex);
+                            return (
+                              <span key={sIdx} className="inline">
+                                <span>{seg.text}</span>{' '}
+                                <button
+                                  type="button"
+                                  onClick={() => toggleIngredient(seg.ingredientIndex!)}
+                                  title={`${seg.fullIngredient} — click to check off`}
+                                  className={`m3-btn mr-0.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 align-baseline font-mono text-[12px] font-semibold leading-none transition-colors ${
+                                    ingChecked
+                                      ? 'bg-herb-soft text-herb line-through'
+                                      : 'bg-m3-primary-container/85 text-m3-on-primary-container hover:bg-m3-primary hover:text-white'
+                                  }`}
+                                >
+                                  {ingChecked && (
+                                    <Check className="no-print h-3 w-3 animate-check-pop" />
+                                  )}
+                                  {seg.amountLabel}
+                                </button>
+                              </span>
+                            );
+                          }
+                          return <span key={sIdx}>{seg.text}</span>;
+                        })}
                       </p>
                     </div>
                   </li>

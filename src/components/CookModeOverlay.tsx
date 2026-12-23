@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -8,12 +8,13 @@ import {
   ListChecks,
   Minus,
   Plus,
+  Scale,
   Sun,
   Timer,
   X,
 } from 'lucide-react';
 import { formatScaledIngredient, parseIngredientsText } from '@/lib/ingredients';
-import { parseStepTimers } from '@/lib/timers';
+import { buildStepIngredientMatcher } from '@/lib/step-ingredients';
 import type { Recipe } from '@/lib/types';
 
 interface CookModeOverlayProps {
@@ -39,12 +40,23 @@ export function CookModeOverlay({
 }: CookModeOverlayProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [showIngredients, setShowIngredients] = useState(false);
+  const [showInlineAmounts, setShowInlineAmounts] = useState(true);
   const [fontScale, setFontScale] = useState<'md' | 'lg' | 'xl'>('lg');
   const [wakeLockActive, setWakeLockActive] = useState(false);
 
-  const parsedIngredients = parseIngredientsText(recipe.ingredientsText);
+  const parsedIngredients = useMemo(
+    () => parseIngredientsText(recipe.ingredientsText),
+    [recipe.ingredientsText]
+  );
+  const parseStep = useMemo(
+    () => buildStepIngredientMatcher(recipe.ingredientsText, scale),
+    [recipe.ingredientsText, scale]
+  );
   const currentStep = recipe.steps[stepIndex] || '';
-  const stepSegments = parseStepTimers(currentStep);
+  const stepSegments = useMemo(
+    () => parseStep(currentStep, showInlineAmounts),
+    [parseStep, currentStep, showInlineAmounts]
+  );
 
   useEffect(() => {
     let sentinel: WakeLockSentinel | null = null;
@@ -152,15 +164,30 @@ export function CookModeOverlay({
 
           <button
             type="button"
+            onClick={() => setShowInlineAmounts((v) => !v)}
+            aria-pressed={showInlineAmounts}
+            title="Show scaled ingredient amounts inline with directions"
+            className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium sm:text-sm ${
+              showInlineAmounts
+                ? 'bg-[#004A77] text-[#C2E7FF]'
+                : 'border border-white/20 bg-white/5 text-white hover:bg-white/10'
+            }`}
+          >
+            <Scale className="h-4 w-4" />
+            <span className="hidden sm:inline">Amounts</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowIngredients((v) => !v)}
-            className={`m3-btn inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium ${
+            className={`m3-btn inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium sm:px-4 sm:text-sm ${
               showIngredients
                 ? 'bg-[#004A77] text-[#C2E7FF]'
                 : 'border border-white/20 bg-white/5 text-white hover:bg-white/10'
             }`}
           >
             <ListChecks className="h-4 w-4" />
-            <span>Ingredients</span>
+            <span className="hidden sm:inline">Ingredients</span>
           </button>
 
           <button
@@ -207,23 +234,49 @@ export function CookModeOverlay({
             </div>
 
             <p className={`font-sans font-normal tracking-tight text-white ${textSizeClass}`}>
-              {stepSegments.map((seg, idx) =>
-                seg.type === 'timer' && seg.seconds ? (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() =>
-                      onStartTimer(seg.seconds!, seg.label || seg.text, recipe.title)
-                    }
-                    className="m3-btn mx-1 inline-flex items-center gap-1.5 rounded-xl bg-[#004A77] px-3.5 py-0.5 align-baseline font-mono text-[0.72em] font-semibold text-[#C2E7FF] hover:bg-[#00639B]"
-                  >
-                    <Timer className="h-[0.9em] w-[0.9em]" />
-                    {seg.text}
-                  </button>
-                ) : (
-                  <span key={idx}>{seg.text}</span>
-                )
-              )}
+              {stepSegments.map((seg, idx) => {
+                if (seg.type === 'timer' && seg.seconds) {
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() =>
+                        onStartTimer(seg.seconds!, seg.label || seg.text, recipe.title)
+                      }
+                      className="m3-btn mx-1 inline-flex items-center gap-1.5 rounded-xl bg-[#004A77] px-3.5 py-0.5 align-baseline font-mono text-[0.72em] font-semibold text-[#C2E7FF] hover:bg-[#00639B]"
+                    >
+                      <Timer className="h-[0.9em] w-[0.9em]" />
+                      {seg.text}
+                    </button>
+                  );
+                }
+                if (
+                  seg.type === 'ingredient' &&
+                  seg.amountLabel &&
+                  seg.ingredientIndex !== undefined
+                ) {
+                  const isChecked = checkedIngredients.has(seg.ingredientIndex);
+                  return (
+                    <span key={idx} className="inline">
+                      <span>{seg.text}</span>{' '}
+                      <button
+                        type="button"
+                        onClick={() => onToggleIngredient(seg.ingredientIndex!)}
+                        title={`${seg.fullIngredient} — tap to check off`}
+                        className={`m3-btn mr-0.5 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 align-baseline font-mono text-[0.62em] font-semibold transition-colors ${
+                          isChecked
+                            ? 'bg-[#0F5223] text-[#C4EED0] line-through'
+                            : 'border border-[#A8C7FA]/35 bg-[#1F3760] text-[#D3E3FD] hover:bg-[#29497E]'
+                        }`}
+                      >
+                        {isChecked && <Check className="h-[0.95em] w-[0.95em] animate-check-pop" />}
+                        {seg.amountLabel}
+                      </button>
+                    </span>
+                  );
+                }
+                return <span key={idx}>{seg.text}</span>;
+              })}
             </p>
           </div>
         </div>
