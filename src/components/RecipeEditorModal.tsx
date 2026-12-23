@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -20,6 +20,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { useModalBehavior } from '@/hooks/useModalBehavior';
 import {
   collectDroppedRecipeFiles,
   scanSelectedRecipeFiles,
@@ -86,6 +87,9 @@ export function RecipeEditorModal({
   onBatchImported,
   onDelete,
 }: RecipeEditorModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalBehavior(dialogRef, onClose);
+
   const [activeTab, setActiveTab] = useState<EditorStartMode>(
     existingRecipe ? 'manual' : mode
   );
@@ -188,18 +192,34 @@ export function RecipeEditorModal({
     [tagsInput]
   );
 
+  const deferredTitle = useDeferredValue(title);
+  const deferredSummary = useDeferredValue(summary);
+  const deferredIngredientsText = useDeferredValue(ingredientsText);
+  const deferredSteps = useDeferredValue(steps);
+  const deferredTagsList = useDeferredValue(currentTagsList);
+  const deferredPrepMinutes = useDeferredValue(prepMinutes);
+  const deferredCookMinutes = useDeferredValue(cookMinutes);
+
   const smartAnalysis = useMemo(
     () =>
       analyzeRecipeForTagsAndGroup({
-        title,
-        summary,
-        ingredientsText,
-        steps,
-        tags: currentTagsList,
-        prepMinutes: Number(prepMinutes) || 0,
-        cookMinutes: Number(cookMinutes) || 0,
+        title: deferredTitle,
+        summary: deferredSummary,
+        ingredientsText: deferredIngredientsText,
+        steps: deferredSteps,
+        tags: deferredTagsList,
+        prepMinutes: Number(deferredPrepMinutes) || 0,
+        cookMinutes: Number(deferredCookMinutes) || 0,
       }),
-    [title, summary, ingredientsText, steps, currentTagsList, prepMinutes, cookMinutes]
+    [
+      deferredTitle,
+      deferredSummary,
+      deferredIngredientsText,
+      deferredSteps,
+      deferredTagsList,
+      deferredPrepMinutes,
+      deferredCookMinutes,
+    ]
   );
 
   const missingSuggestedTags = useMemo(
@@ -893,10 +913,11 @@ export function RecipeEditorModal({
       role="dialog"
       aria-modal="true"
       aria-label={existingRecipe ? `Edit ${existingRecipe.title}` : 'Add recipe'}
-      className="no-print animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-3 backdrop-blur-sm sm:p-5"
+      className="no-print animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-3 sm:p-5 sm:backdrop-blur-[2px]"
     >
       <div
-        className={`index-card animate-modal-enter flex max-h-[94vh] w-full flex-col overflow-hidden !rounded-[32px] shadow-2xl ${
+        ref={dialogRef}
+        className={`index-card animate-modal-enter flex max-h-[94dvh] w-full flex-col overflow-hidden !rounded-[32px] shadow-2xl ${
           hasScanWorkspace ? 'max-w-7xl' : 'max-w-3xl'
         }`}
       >
@@ -1263,12 +1284,12 @@ export function RecipeEditorModal({
                 <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-m3-primary-container">
                   <div
                     style={{
-                      width: `${Math.max(
-                        6,
-                        Math.round((batchProgress.done / Math.max(1, batchProgress.total)) * 100)
-                      )}%`,
+                      transform: `scaleX(${Math.max(
+                        0.06,
+                        batchProgress.done / Math.max(1, batchProgress.total)
+                      )})`,
                     }}
-                    className="h-full rounded-full bg-m3-primary transition-[width] duration-300 ease-m3"
+                    className="h-full w-full origin-left rounded-full bg-m3-primary transition-transform duration-300 ease-m3"
                   />
                 </div>
               </div>

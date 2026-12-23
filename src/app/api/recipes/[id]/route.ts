@@ -1,3 +1,4 @@
+import type { DocumentReference } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { extractIngredientKeys } from '@/lib/ingredients';
@@ -98,6 +99,30 @@ export async function PATCH(
     };
 
     await ref.set(updated);
+
+    // Clean up any media documents that were replaced or removed during the edit
+    const keptMediaIds = new Set<string>();
+    if (updated.heroMediaId) keptMediaIds.add(updated.heroMediaId);
+    for (const sid of updated.scanMediaIds) {
+      if (sid) keptMediaIds.add(sid);
+    }
+    const removedMediaIds = new Set<string>();
+    if (existing.heroMediaId && !keptMediaIds.has(existing.heroMediaId)) {
+      removedMediaIds.add(existing.heroMediaId);
+    }
+    for (const sid of existing.scanMediaIds || []) {
+      if (sid && !keptMediaIds.has(sid)) removedMediaIds.add(sid);
+    }
+    if (removedMediaIds.size > 0) {
+      const cleanupBatch = db.batch();
+      for (const mediaId of removedMediaIds) {
+        cleanupBatch.delete(db.collection('media').doc(mediaId));
+      }
+      await cleanupBatch.commit().catch((cleanupErr) => {
+        console.error('PATCH /api/recipes/[id] media cleanup error:', cleanupErr);
+      });
+    }
+
     return NextResponse.json({ id, ...updated });
   } catch (err) {
     console.error('PATCH /api/recipes/[id] error:', err);
@@ -116,7 +141,48 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    await getAdminDb().collection('recipes').doc(id).delete();
+    const db = getAdminDb();
+    const recipeRef = db.collection('recipes').doc(id);
+    const [recipeSnap, notesSnap] = await Promise.all([
+      recipeRef.get(),
+      db.collection('cookNotes').where('recipeId', '==', id).get(),
+    ]);
+
+    const mediaIdsToDelete = new Set<string>();
+    if (recipeSnap.exists) {
+      const data = recipeSnap.data() as Partial<Recipe>;
+      if (typeof data.heroMediaId === 'string' && data.heroMediaId.trim()) {
+        mediaIdsToDelete.add(data.heroMediaId.trim());
+      }
+      if (Array.isArray(data.scanMediaIds)) {
+        for (const sid of data.scanMediaIds) {
+          if (typeof sid === 'string' && sid.trim()) {
+            mediaIdsToDelete.add(sid.trim());
+          }
+        }
+      }
+    }
+
+    const refsToDelete: DocumentReference[] = [recipeRef];
+    for (const noteDoc of notesSnap.docs) {
+      refsToDelete.push(noteDoc.ref);
+      const photoMediaId = noteDoc.data()?.photoMediaId;
+      if (typeof photoMediaId === 'string' && photoMediaId.trim()) {
+        mediaIdsToDelete.add(photoMediaId.trim());
+      }
+    }
+    for (const mediaId of mediaIdsToDelete) {
+      refsToDelete.push(db.collection('media').doc(mediaId));
+    }
+
+    for (let i = 0; i < refsToDelete.length; i += 400) {
+      const batch = db.batch();
+      for (const docRef of refsToDelete.slice(i, i + 400)) {
+        batch.delete(docRef);
+      }
+      await batch.commit();
+    }
+
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('DELETE /api/recipes/[id] error:', err);

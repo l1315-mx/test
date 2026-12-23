@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -48,30 +49,42 @@ import {
 } from '@/lib/offline-store';
 import {
   getRecipePrimaryCategory,
-  groupRecipesByCategory,
   RECIPE_CATEGORIES,
   type RecipeCategoryId,
+  type RecipeCategoryMeta,
 } from '@/lib/smart-tagging';
 import { extractFirstUrlFromText } from '@/lib/social-recipe-parser';
-import { playTimerChime } from '@/lib/timers';
 import type {
-  ActiveTimer,
   CookNote,
   FamilyMember,
   FamilyStatus,
   Recipe,
   RecipeCollection,
 } from '@/lib/types';
-import { AuthGate } from './AuthGate';
-import { CookSummaryModal } from './CookSummaryModal';
-import { MediaImage } from './MediaImage';
+import { clearMediaCache, MediaImage } from './MediaImage';
 import { RecipeDetail } from './RecipeDetail';
-import { RecipeEditorModal, type EditorStartMode } from './RecipeEditorModal';
-import { SettingsModal } from './SettingsModal';
-import { TimerBar } from './TimerBar';
+import type { EditorStartMode } from './RecipeEditorModal';
+import { TimerDock, type TimerDockHandle } from './TimerDock';
+
+const AuthGate = dynamic(() => import('./AuthGate').then((m) => m.AuthGate), {
+  ssr: false,
+});
+const CookSummaryModal = dynamic(
+  () => import('./CookSummaryModal').then((m) => m.CookSummaryModal),
+  { ssr: false }
+);
+const RecipeEditorModal = dynamic(
+  () => import('./RecipeEditorModal').then((m) => m.RecipeEditorModal),
+  { ssr: false }
+);
+const SettingsModal = dynamic(
+  () => import('./SettingsModal').then((m) => m.SettingsModal),
+  { ssr: false }
+);
 
 const VIEW_MODE_STORAGE_KEY = 'klm-recipe-view-mode';
 const GROUP_MODE_STORAGE_KEY = 'klm-recipe-group-mode';
+const FOCUS_REFRESH_COOLDOWN_MS = 30_000;
 
 function CategoryIcon({ id, className = 'h-4 w-4' }: { id: RecipeCategoryId; className?: string }) {
   switch (id) {
@@ -127,6 +140,7 @@ export function CookbookApp() {
 
   // Search, filters, intelligent grouping & layout view mode
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [activeCollectionId, setActiveCollectionId] = useState<string>('all');
   const [activeCategoryId, setActiveCategoryId] = useState<RecipeCategoryId | 'all'>('all');
   const [activeTag, setActiveTag] = useState<string>('');
@@ -140,11 +154,23 @@ export function CookbookApp() {
   const [autoTagging, setAutoTagging] = useState(false);
   const [autoTagNotice, setAutoTagNotice] = useState('');
 
-  // Floating kitchen timers
-  const [timers, setTimers] = useState<ActiveTimer[]>([]);
+  // Isolated kitchen timers imperative handle
+  const timerDockRef = useRef<TimerDockHandle | null>(null);
 
   const statusRef = useRef<FamilyStatus | null>(null);
   statusRef.current = familyStatus;
+
+  const recipesRef = useRef<Recipe[]>(recipes);
+  recipesRef.current = recipes;
+  const collectionsRef = useRef<RecipeCollection[]>(collections);
+  collectionsRef.current = collections;
+  const cookNotesRef = useRef<CookNote[]>(cookNotes);
+  cookNotesRef.current = cookNotes;
+  const membersRef = useRef<FamilyMember[]>(members);
+  membersRef.current = members;
+
+  const lastFetchAtRef = useRef<number>(0);
+  const inFlightFetchRef = useRef<Promise<void> | null>(null);
 
   const refreshPendingCount = useCallback(async () => {
     const items = await listOfflineMutations();
@@ -241,48 +267,61 @@ export function CookbookApp() {
   );
 
   const loadCookbookData = useCallback(async () => {
-    try {
-      // Replay any offline-queued recipes or cook notes first when back online
-      if (typeof navigator === 'undefined' || navigator.onLine) {
-        const syncRes = await syncOfflineMutations();
-        setPendingSyncCount(syncRes.remaining);
-      }
-
-      const res = await fetch('/api/cookbook', { cache: 'no-store' });
-      if (res.status === 401) {
-        await clearOfflineVault();
-        setFamilyStatus((prev) =>
-          prev ? { ...prev, isMember: false, member: undefined } : prev
-        );
-        return;
-      }
-      if (!res.ok) {
-        setDataError('Could not load recipe cards right now.');
-        return;
-      }
-      const data = (await res.json()) as {
-        recipes: Recipe[];
-        collections: RecipeCollection[];
-        cookNotes: CookNote[];
-        members: FamilyMember[];
-      };
-      const nextRecipes = data.recipes || [];
-      const nextCollections = data.collections || [];
-      const nextNotes = data.cookNotes || [];
-      const nextMembers = data.members || [];
-
-      setRecipes(nextRecipes);
-      setCollections(nextCollections);
-      setCookNotes(nextNotes);
-      setMembers(nextMembers);
-      setDataError('');
-      setIsOffline(false);
-
-      persistSnapshot(statusRef.current, nextRecipes, nextCollections, nextNotes, nextMembers);
-    } catch {
-      setIsOffline(true);
-      await refreshPendingCount();
+    if (inFlightFetchRef.current) {
+      return inFlightFetchRef.current;
     }
+
+    const run = (async () => {
+      try {
+        // Replay any offline-queued recipes or cook notes first when back online
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          const syncRes = await syncOfflineMutations();
+          setPendingSyncCount(syncRes.remaining);
+        }
+
+        const res = await fetch('/api/cookbook', { cache: 'no-store' });
+        if (res.status === 401) {
+          clearMediaCache();
+          await clearOfflineVault();
+          setFamilyStatus((prev) =>
+            prev ? { ...prev, isMember: false, member: undefined } : prev
+          );
+          return;
+        }
+        if (!res.ok) {
+          setDataError('Could not load recipe cards right now.');
+          return;
+        }
+        const data = (await res.json()) as {
+          recipes: Recipe[];
+          collections: RecipeCollection[];
+          cookNotes: CookNote[];
+          members: FamilyMember[];
+        };
+        const nextRecipes = data.recipes || [];
+        const nextCollections = data.collections || [];
+        const nextNotes = data.cookNotes || [];
+        const nextMembers = data.members || [];
+
+        lastFetchAtRef.current = Date.now();
+        setRecipes(nextRecipes);
+        setCollections(nextCollections);
+        setCookNotes(nextNotes);
+        setMembers(nextMembers);
+        setDataError('');
+        setIsOffline(false);
+
+        persistSnapshot(statusRef.current, nextRecipes, nextCollections, nextNotes, nextMembers);
+      } catch {
+        setIsOffline(true);
+        await refreshPendingCount();
+      }
+    })().finally(() => {
+      inFlightFetchRef.current = null;
+    });
+
+    inFlightFetchRef.current = run;
+    return run;
   }, [persistSnapshot, refreshPendingCount]);
 
   // Initial load: hydrate instantly from IndexedDB offline vault, then refresh from server
@@ -313,6 +352,7 @@ export function CookbookApp() {
           const liveStatus = (await res.json()) as FamilyStatus;
           setIsOffline(false);
           if (!liveStatus.isMember && cached?.status?.isMember) {
+            clearMediaCache();
             await clearOfflineVault();
             setRecipes([]);
             setCollections([]);
@@ -341,23 +381,31 @@ export function CookbookApp() {
     };
   }, []);
 
-  // Load & sync cookbook data when signed in, on reconnect, and on focus
+  // Load & sync cookbook data when signed in, on reconnect, and on throttled focus/visibilitychange
   useEffect(() => {
     if (!familyStatus?.isMember) return;
     if (typeof navigator === 'undefined' || navigator.onLine) {
       loadCookbookData();
     }
 
-    const handleReconnectOrFocus = () => {
+    const handleReconnect = () => {
       if (navigator.onLine) {
         loadCookbookData();
       }
     };
-    window.addEventListener('online', handleReconnectOrFocus);
-    window.addEventListener('focus', handleReconnectOrFocus);
+    const handleFocusOrVisible = () => {
+      if (!navigator.onLine) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (Date.now() - lastFetchAtRef.current < FOCUS_REFRESH_COOLDOWN_MS) return;
+      loadCookbookData();
+    };
+    window.addEventListener('online', handleReconnect);
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
     return () => {
-      window.removeEventListener('online', handleReconnectOrFocus);
-      window.removeEventListener('focus', handleReconnectOrFocus);
+      window.removeEventListener('online', handleReconnect);
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
     };
   }, [familyStatus?.isMember, loadCookbookData]);
 
@@ -394,29 +442,9 @@ export function CookbookApp() {
     window.history.replaceState({}, '', cleanUrl);
   }, [familyStatus?.isMember]);
 
-  // Countdown tick for active kitchen timers
-  useEffect(() => {
-    const hasRunning = timers.some((t) => t.running && !t.finished);
-    if (!hasRunning) return;
-
-    const interval = setInterval(() => {
-      setTimers((prev) =>
-        prev.map((t) => {
-          if (!t.running || t.finished) return t;
-          if (t.remainingSeconds <= 1) {
-            playTimerChime();
-            return { ...t, remainingSeconds: 0, running: false, finished: true };
-          }
-          return { ...t, remainingSeconds: t.remainingSeconds - 1 };
-        })
-      );
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [timers]);
-
   const handleSignOut = async () => {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    clearMediaCache();
     await clearOfflineVault();
     setRecipes([]);
     setCollections([]);
@@ -435,81 +463,51 @@ export function CookbookApp() {
     );
   };
 
-  const handleOfflineRecipeSaved = (optimisticRecipe: Recipe) => {
-    setRecipes((prev) => {
-      const exists = prev.some((r) => r.id === optimisticRecipe.id);
-      const next = exists
-        ? prev.map((r) => (r.id === optimisticRecipe.id ? optimisticRecipe : r))
-        : [optimisticRecipe, ...prev];
-      persistSnapshot(familyStatus, next, collections, cookNotes, members);
-      return next;
-    });
-    setEditorState({ open: false, mode: 'manual', recipe: null });
-    setSelectedRecipeId(optimisticRecipe.id);
-    refreshPendingCount();
-  };
+  const handleOfflineRecipeSaved = useCallback(
+    (optimisticRecipe: Recipe) => {
+      const prevRecipes = recipesRef.current;
+      const exists = prevRecipes.some((r) => r.id === optimisticRecipe.id);
+      const nextRecipes = exists
+        ? prevRecipes.map((r) => (r.id === optimisticRecipe.id ? optimisticRecipe : r))
+        : [optimisticRecipe, ...prevRecipes];
 
-  const handleOfflineNoteAdded = (optimisticNote: CookNote) => {
-    setCookNotes((prev) => {
-      const next = [optimisticNote, ...prev];
-      persistSnapshot(familyStatus, recipes, collections, next, members);
-      return next;
-    });
-    refreshPendingCount();
-  };
+      setRecipes(nextRecipes);
+      persistSnapshot(
+        statusRef.current,
+        nextRecipes,
+        collectionsRef.current,
+        cookNotesRef.current,
+        membersRef.current
+      );
+      setEditorState({ open: false, mode: 'manual', recipe: null });
+      setSelectedRecipeId(optimisticRecipe.id);
+      refreshPendingCount();
+    },
+    [persistSnapshot, refreshPendingCount]
+  );
+
+  const handleOfflineNoteAdded = useCallback(
+    (optimisticNote: CookNote) => {
+      const nextNotes = [optimisticNote, ...cookNotesRef.current];
+      setCookNotes(nextNotes);
+      persistSnapshot(
+        statusRef.current,
+        recipesRef.current,
+        collectionsRef.current,
+        nextNotes,
+        membersRef.current
+      );
+      refreshPendingCount();
+    },
+    [persistSnapshot, refreshPendingCount]
+  );
 
   const handleStartTimer = useCallback(
     (seconds: number, label: string, recipeTitle: string) => {
-      setTimers((prev) => [
-        ...prev,
-        {
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          label,
-          recipeTitle,
-          totalSeconds: seconds,
-          remainingSeconds: seconds,
-          running: true,
-          finished: false,
-        },
-      ]);
+      timerDockRef.current?.startTimer(seconds, label, recipeTitle);
     },
     []
   );
-
-  const handleToggleTimer = useCallback((id: string) => {
-    setTimers((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, running: !t.running } : t))
-    );
-  }, []);
-
-  const handleResetTimer = useCallback((id: string) => {
-    setTimers((prev) =>
-      prev.map((t) =>
-        t.id === id
-          ? { ...t, remainingSeconds: t.totalSeconds, running: false, finished: false }
-          : t
-      )
-    );
-  }, []);
-
-  const handleAddMinute = useCallback((id: string) => {
-    setTimers((prev) =>
-      prev.map((t) =>
-        t.id === id
-          ? {
-              ...t,
-              remainingSeconds: t.remainingSeconds + 60,
-              totalSeconds: t.totalSeconds + 60,
-              finished: false,
-            }
-          : t
-      )
-    );
-  }, []);
-
-  const handleDismissTimer = useCallback((id: string) => {
-    setTimers((prev) => prev.filter((t) => t.id !== id));
-  }, []);
 
   const availableSources = useMemo(() => {
     const set = new Set<string>();
@@ -544,8 +542,18 @@ export function CookbookApp() {
     [collections]
   );
 
+  const collectionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of recipes) {
+      for (const colId of r.collections) {
+        counts.set(colId, (counts.get(colId) || 0) + 1);
+      }
+    }
+    return counts;
+  }, [recipes]);
+
   const recipeCategoryMap = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof getRecipePrimaryCategory>>();
+    const map = new Map<string, RecipeCategoryMeta>();
     for (const r of recipes) {
       const colNames = r.collections.map((id) => collectionNameById.get(id) || '').filter(Boolean);
       map.set(r.id, getRecipePrimaryCategory(r, colNames));
@@ -568,7 +576,7 @@ export function CookbookApp() {
   }, [recipes, recipeCategoryMap]);
 
   const filteredRecipes = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     return recipes.filter((r) => {
       if (activeCollectionId !== 'all' && !r.collections.includes(activeCollectionId)) {
         return false;
@@ -613,14 +621,23 @@ export function CookbookApp() {
     activeTag,
     activeSource,
     selectedIngredients,
-    searchQuery,
+    deferredSearchQuery,
     recipeCategoryMap,
   ]);
 
-  const groupedRecipes = useMemo(
-    () => groupRecipesByCategory(filteredRecipes, collectionNameById),
-    [filteredRecipes, collectionNameById]
-  );
+  const groupedRecipes = useMemo(() => {
+    const buckets = new Map<RecipeCategoryId, Recipe[]>();
+    for (const r of filteredRecipes) {
+      const catId = recipeCategoryMap.get(r.id)?.id || 'other';
+      const list = buckets.get(catId);
+      if (list) list.push(r);
+      else buckets.set(catId, [r]);
+    }
+    return RECIPE_CATEGORIES.map((category) => ({
+      category,
+      recipes: buckets.get(category.id) || [],
+    })).filter((group) => group.recipes.length > 0);
+  }, [filteredRecipes, recipeCategoryMap]);
 
   const handleAutoTagAll = async () => {
     if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
@@ -748,8 +765,8 @@ export function CookbookApp() {
         return (
           <li
             key={recipe.id}
-            style={{ animationDelay: `${Math.min(idx * 25, 220)}ms` }}
-            className="animate-card-enter"
+            style={idx < 14 ? { animationDelay: `${Math.min(idx * 24, 220)}ms` } : undefined}
+            className={`recipe-row-contain ${idx < 14 ? 'animate-card-enter' : ''}`}
           >
             <button
               type="button"
@@ -889,14 +906,16 @@ export function CookbookApp() {
             onClick={() => setSelectedRecipeId(recipe.id)}
             role="button"
             tabIndex={0}
-            style={{ animationDelay: `${Math.min(idx * 45, 360)}ms` }}
+            style={idx < 10 ? { animationDelay: `${Math.min(idx * 28, 240)}ms` } : undefined}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 setSelectedRecipeId(recipe.id);
               }
             }}
-            className="index-card animate-card-enter group flex cursor-pointer flex-col overflow-hidden transition-all duration-300 ease-m3-spatial hover:-translate-y-1.5 hover:shadow-card-hover active:scale-[0.985]"
+            className={`index-card m3-card-elevate recipe-card-contain group flex cursor-pointer flex-col overflow-hidden transition-transform duration-300 ease-m3-spatial hover:-translate-y-1.5 active:scale-[0.985] ${
+              idx < 10 ? 'animate-card-enter' : ''
+            }`}
           >
             <div className="index-card-header px-5 pb-3.5 pt-4">
               <div className="flex items-center justify-between gap-2 text-xs text-ink-subtle">
@@ -982,6 +1001,7 @@ export function CookbookApp() {
                         mediaId={recipe.heroMediaId || undefined}
                         imageUrl={recipe.heroImageUrl || undefined}
                         alt={recipe.title}
+                        priority={idx < 4}
                         className="h-full w-full object-cover transition-transform duration-500 ease-m3-spatial group-hover:scale-[1.07]"
                       />
                     </div>
@@ -1026,7 +1046,7 @@ export function CookbookApp() {
       {/* Material 3 Expressive Top App Bar */}
       <header
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
-        className="no-print sticky top-0 z-30 border-b border-paper-border/80 bg-m3-surface-container/92 backdrop-blur-lg"
+        className="no-print sticky top-0 z-30 border-b border-paper-border/80 bg-m3-surface-container/96 sm:bg-m3-surface-container/90 sm:backdrop-blur-md"
       >
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <button
@@ -1169,6 +1189,7 @@ export function CookbookApp() {
       {/* Main View: Either Full Recipe Card Detail OR 3x5 Recipe Box Deck */}
       {selectedRecipe ? (
         <RecipeDetail
+          key={selectedRecipe.id}
           recipe={selectedRecipe}
           collections={collections}
           notes={selectedRecipeNotes}
@@ -1221,7 +1242,7 @@ export function CookbookApp() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search recipe cards, categories, ingredients, or tags…"
-                  className="h-14 w-full rounded-full border border-paper-border/70 bg-white pl-12 pr-4 text-sm font-medium text-ink shadow-card transition-all duration-300 ease-m3-spatial placeholder:font-normal placeholder:text-ink-subtle hover:shadow-editorial focus:border-m3-primary focus:shadow-toolbar focus:outline-none"
+                  className="h-14 w-full rounded-full border border-paper-border/70 bg-white pl-12 pr-4 text-sm font-medium text-ink shadow-card transition-[border-color,box-shadow] duration-200 ease-m3 placeholder:font-normal placeholder:text-ink-subtle hover:shadow-editorial focus:border-m3-primary focus:shadow-toolbar focus:outline-none"
                 />
               </div>
 
@@ -1271,7 +1292,7 @@ export function CookbookApp() {
                     title="Group recipes into culinary categories (Dinner, Baking, Breakfast, etc.)"
                     className={`m3-connected-btn inline-flex h-full items-center gap-1.5 px-3.5 text-xs font-semibold sm:text-sm ${
                       groupByCategory
-                        ? 'm3-connected-btn-active'
+                        ? 'm3-connected-btn-active m3-pill-select'
                         : 'text-ink-muted hover:bg-m3-surface-container-high hover:text-ink'
                     }`}
                   >
@@ -1286,7 +1307,7 @@ export function CookbookApp() {
                     title="Grid view"
                     className={`m3-connected-btn inline-flex h-full items-center gap-1.5 px-3 text-xs font-semibold sm:text-sm ${
                       viewMode === 'grid'
-                        ? 'm3-connected-btn-active-tonal'
+                        ? 'm3-connected-btn-active-tonal m3-pill-select'
                         : 'text-ink-muted hover:bg-m3-surface-container-high hover:text-ink'
                     }`}
                   >
@@ -1301,7 +1322,7 @@ export function CookbookApp() {
                     title="List view"
                     className={`m3-connected-btn inline-flex h-full items-center gap-1.5 px-3 text-xs font-semibold sm:text-sm ${
                       viewMode === 'list'
-                        ? 'm3-connected-btn-active-tonal'
+                        ? 'm3-connected-btn-active-tonal m3-pill-select'
                         : 'text-ink-muted hover:bg-m3-surface-container-high hover:text-ink'
                     }`}
                   >
@@ -1312,62 +1333,68 @@ export function CookbookApp() {
               </div>
             </div>
 
-            {/* Expandable Ingredient Filter Surface */}
-            {ingredientFilterOpen && (
-              <div className="animate-view-enter rounded-[28px] border border-paper-border bg-white p-5 shadow-card">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="m3-headline text-base text-ink">
-                      Filter by ingredients on hand
-                    </h2>
-                    <p className="text-xs text-ink-muted">
-                      Pick one or more ingredients to pull matching 3×5 cards.
-                    </p>
+            {/* Expandable Ingredient Filter Surface (Smooth M3 Accordion) */}
+            <div className="m3-accordion" data-open={ingredientFilterOpen ? 'true' : 'false'}>
+              <div
+                className="m3-accordion-inner"
+                aria-hidden={!ingredientFilterOpen}
+                inert={!ingredientFilterOpen}
+              >
+                <div className="rounded-[28px] border border-paper-border bg-white p-5 shadow-card">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="m3-headline text-base text-ink">
+                        Filter by ingredients on hand
+                      </h2>
+                      <p className="text-xs text-ink-muted">
+                        Pick one or more ingredients to pull matching 3×5 cards.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={ingredientSearch}
+                        onChange={(e) => setIngredientSearch(e.target.value)}
+                        placeholder="Find ingredient…"
+                        className="rounded-full border border-m3-outline-variant bg-m3-surface-container-low px-3.5 py-1.5 text-xs text-ink transition focus:border-m3-primary focus:bg-white focus:outline-none placeholder:text-ink-subtle"
+                      />
+                      {selectedIngredients.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIngredients([])}
+                          className="m3-btn rounded-full px-3 py-1.5 text-xs font-bold text-m3-primary hover:bg-m3-primary-container/60"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={ingredientSearch}
-                      onChange={(e) => setIngredientSearch(e.target.value)}
-                      placeholder="Find ingredient…"
-                      className="rounded-full border border-m3-outline-variant bg-m3-surface-container-low px-3.5 py-1.5 text-xs text-ink transition focus:border-m3-primary focus:bg-white focus:outline-none placeholder:text-ink-subtle"
-                    />
-                    {selectedIngredients.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedIngredients([])}
-                        className="m3-btn rounded-full px-3 py-1.5 text-xs font-bold text-m3-primary hover:bg-m3-primary-container/60"
-                      >
-                        Clear
-                      </button>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {visibleIngredientChips.map(({ name, count }) => {
+                      const active = selectedIngredients.includes(name);
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          onClick={() => toggleIngredientFilter(name)}
+                          className={`divider-tab inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium ${
+                            active ? 'divider-tab-active' : ''
+                          }`}
+                        >
+                          {active && <Check className="h-3.5 w-3.5 animate-check-pop" />}
+                          {name}{' '}
+                          <span className={active ? 'opacity-75' : 'text-ink-subtle'}>({count})</span>
+                        </button>
+                      );
+                    })}
+                    {visibleIngredientChips.length === 0 && (
+                      <span className="text-xs text-ink-subtle">No matching ingredients found.</span>
                     )}
                   </div>
                 </div>
-
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {visibleIngredientChips.map(({ name, count }) => {
-                    const active = selectedIngredients.includes(name);
-                    return (
-                      <button
-                        key={name}
-                        type="button"
-                        onClick={() => toggleIngredientFilter(name)}
-                        className={`divider-tab inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium ${
-                          active ? 'divider-tab-active' : ''
-                        }`}
-                      >
-                        {active && <Check className="h-3.5 w-3.5 animate-check-pop" />}
-                        {name}{' '}
-                        <span className={active ? 'opacity-75' : 'text-ink-subtle'}>({count})</span>
-                      </button>
-                    );
-                  })}
-                  {visibleIngredientChips.length === 0 && (
-                    <span className="text-xs text-ink-subtle">No matching ingredients found.</span>
-                  )}
-                </div>
               </div>
-            )}
+            </div>
 
             {((selectedIngredients.length > 0 && !ingredientFilterOpen) || activeTag) && (
               <div className="flex flex-wrap items-center gap-2">
@@ -1451,7 +1478,7 @@ export function CookbookApp() {
               )}
 
               {collections.map((col) => {
-                const count = recipes.filter((r) => r.collections.includes(col.id)).length;
+                const count = collectionCounts.get(col.id) || 0;
                 const active = activeCollectionId === col.id;
                 return (
                   <button
@@ -1608,14 +1635,21 @@ export function CookbookApp() {
                       </div>
                     </button>
 
-                    {!isCollapsed &&
-                      (viewMode === 'list' ? (
-                        <div className="index-card animate-view-enter overflow-hidden shadow-card">
-                          {renderRecipeList(group.recipes, false)}
-                        </div>
-                      ) : (
-                        renderRecipeGrid(group.recipes, false)
-                      ))}
+                    <div className="m3-accordion" data-open={!isCollapsed ? 'true' : 'false'}>
+                      <div
+                        className="m3-accordion-inner"
+                        aria-hidden={isCollapsed}
+                        inert={isCollapsed}
+                      >
+                        {viewMode === 'list' ? (
+                          <div className="index-card overflow-hidden shadow-card">
+                            {renderRecipeList(group.recipes, false)}
+                          </div>
+                        ) : (
+                          renderRecipeGrid(group.recipes, false)
+                        )}
+                      </div>
+                    </div>
                   </section>
                 );
               })}
@@ -1670,8 +1704,12 @@ export function CookbookApp() {
             <button
               type="button"
               onClick={() => {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-                setTimeout(() => document.getElementById('cookbook-search')?.focus(), 150);
+                const searchInput = document.getElementById('cookbook-search') as HTMLInputElement | null;
+                searchInput?.focus({ preventScroll: true });
+                const prefersReduced =
+                  typeof window !== 'undefined' &&
+                  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
               }}
               className="m3-btn group flex flex-col items-center justify-center gap-0.5 py-1 text-xs font-semibold text-ink-muted hover:text-ink"
             >
@@ -1772,13 +1810,7 @@ export function CookbookApp() {
         />
       )}
 
-      <TimerBar
-        timers={timers}
-        onToggle={handleToggleTimer}
-        onReset={handleResetTimer}
-        onAddMinute={handleAddMinute}
-        onDismiss={handleDismissTimer}
-      />
+      <TimerDock ref={timerDockRef} />
     </div>
   );
 }

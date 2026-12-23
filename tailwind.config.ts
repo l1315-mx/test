@@ -65,11 +65,11 @@ const config: Config = {
         },
       },
       fontFamily: {
-        // M3 Expressive Emphasized Display/Headline sans + crisp body + tabular mono
-        display: ['"Plus Jakarta Sans"', 'Roboto', 'system-ui', '-apple-system', 'sans-serif'],
-        serif: ['"Plus Jakarta Sans"', 'Roboto', 'system-ui', '-apple-system', 'sans-serif'],
-        sans: ['"Plus Jakarta Sans"', 'Roboto', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['"Roboto Mono"', 'ui-monospace', 'monospace'],
+        // M3 Expressive Emphasized Display/Headline sans + crisp body + tabular mono via next/font
+        display: ['var(--font-plus-jakarta)', 'system-ui', '-apple-system', 'sans-serif'],
+        serif: ['var(--font-plus-jakarta)', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['var(--font-plus-jakarta)', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['var(--font-roboto-mono)', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       boxShadow: {
         // Material 3 Expressive Tonal Elevation Levels
@@ -88,10 +88,10 @@ const config: Config = {
       transitionTimingFunction: {
         m3: 'cubic-bezier(0.2, 0, 0, 1)',
         'm3-emphasized': 'cubic-bezier(0.05, 0.7, 0.1, 1)',
-        // Signature M3 Expressive Spatial Spring curves
-        'm3-spring': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
-        'm3-spatial': 'cubic-bezier(0.32, 1.42, 0.48, 1)',
-        'm3-spatial-fast': 'cubic-bezier(0.38, 1.38, 0.45, 1)',
+        // Signature M3 Expressive Spatial Spring curves (CSS linear() springs with cubic-bezier fallback)
+        'm3-spring': 'var(--m3-spring-expressive, cubic-bezier(0.34, 1.56, 0.64, 1))',
+        'm3-spatial': 'var(--m3-spring-default, cubic-bezier(0.32, 1.42, 0.48, 1))',
+        'm3-spatial-fast': 'var(--m3-spring-fast, cubic-bezier(0.38, 1.38, 0.45, 1))',
       },
     },
   },

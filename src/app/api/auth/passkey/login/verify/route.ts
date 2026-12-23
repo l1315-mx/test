@@ -27,20 +27,23 @@ export async function POST(request: Request) {
 
     const db = getAdminDb();
     const challengeRef = db.collection('webauthnChallenges').doc(challengeId);
-    const challengeSnap = await challengeRef.get();
-    if (!challengeSnap.exists) {
+    const challengeData = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(challengeRef);
+      if (!snap.exists) return null;
+      tx.delete(challengeRef);
+      return snap.data() as {
+        type: string;
+        challenge: string;
+        expiresAt: string;
+      };
+    });
+
+    if (!challengeData) {
       return NextResponse.json(
         { error: 'Sign-in challenge expired. Please try again.' },
         { status: 400 }
       );
     }
-
-    const challengeData = challengeSnap.data() as {
-      type: string;
-      challenge: string;
-      expiresAt: string;
-    };
-    await challengeRef.delete();
 
     if (
       challengeData.type !== 'authentication' ||

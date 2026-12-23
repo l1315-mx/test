@@ -14,7 +14,9 @@ function parseIsoDurationMinutes(val: unknown): number {
     const secs = Number(iso[4] || 0);
     return Math.min(2880, days * 1440 + hours * 60 + mins + (secs >= 30 ? 1 : 0));
   }
-  const hm = trimmed.match(/(?:(\d+)\s*(?:hours?|hrs?|h))?\s*(?:(\d+)\s*(?:minutes?|mins?|m))?/i);
+  const hm = trimmed.match(
+    /\b(?:(\d+)\s*(?:hours?|hrs?|h)\b)?\s*(?:(\d+)\s*(?:minutes?|mins?|m)\b)?/i
+  );
   if (hm && (hm[1] || hm[2])) {
     return Math.min(2880, Number(hm[1] || 0) * 60 + Number(hm[2] || 0));
   }
@@ -228,7 +230,7 @@ export function parseRecipeFromHtml(
     '';
   const effectiveSourceUrl = (
     options?.sourceUrl ||
-    (canonicalHref.startsWith('http') ? canonicalHref : '')
+    (/^https?:\/\//i.test(canonicalHref.trim()) ? canonicalHref.trim() : '')
   )
     .trim()
     .slice(0, 500);

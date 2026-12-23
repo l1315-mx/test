@@ -21,6 +21,8 @@
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "0.0.2",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@fontsource-variable/roboto-mono": "^5.3.1",
     "@types/node": "^22.14.0",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",

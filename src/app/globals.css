@@ -24,8 +24,38 @@
   }
 }
 
+:root {
+  --m3-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --m3-easing-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
+  /* Fallback spring curves for older browsers */
+  --m3-spring-fast: cubic-bezier(0.38, 1.38, 0.45, 1);
+  --m3-spring-default: cubic-bezier(0.32, 1.36, 0.48, 1);
+  --m3-spring-expressive: cubic-bezier(0.34, 1.52, 0.64, 1);
+}
+
+/* Authentic damped harmonic M3 Expressive springs via CSS linear() */
+@supports (animation-timing-function: linear(0, 1)) {
+  :root {
+    --m3-spring-fast: linear(
+      0, 0.012 1.2%, 0.049 2.5%, 0.197 5.4%, 0.569 11.4%, 0.779 15.6%,
+      0.931 20.1%, 1.018 24.8%, 1.049 29.4%, 1.047 34.4%, 1.028 42.1%,
+      1.006 52.8%, 0.998 66.2%, 1 100%
+    );
+    --m3-spring-default: linear(
+      0, 0.009 1.2%, 0.036 2.5%, 0.145 5.4%, 0.431 11.2%, 0.659 16.4%,
+      0.846 22.1%, 0.968 28.2%, 1.028 34.6%, 1.041 41.2%, 1.028 49.4%,
+      1.007 60.8%, 0.998 75.6%, 1 100%
+    );
+    --m3-spring-expressive: linear(
+      0, 0.008 1%, 0.035 2.2%, 0.141 4.8%, 0.427 10%, 0.684 14.9%,
+      0.901 20.1%, 1.047 25.7%, 1.101 31.6%, 1.087 38.4%, 1.044 46.8%,
+      1.005 57.5%, 0.991 69.8%, 0.999 84.5%, 1 100%
+    );
+  }
+}
+
 /* ============================================================================
-   Google Material 3 Expressive — Spatial Spring Motion Keyframes
+   Google Material 3 Expressive — Single-Segment GPU Spatial Spring Keyframes
    ============================================================================ */
 @keyframes m3-fade-in {
   from {
@@ -37,94 +67,163 @@
 }
 
 @keyframes m3-card-enter {
-  0% {
+  from {
     opacity: 0;
-    transform: translateY(20px) scale(0.95);
+    transform: translate3d(0, 18px, 0) scale(0.96);
   }
-  70% {
+  to {
     opacity: 1;
-    transform: translateY(-2px) scale(1.008);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes m3-view-enter {
-  0% {
+  from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
+    transform: translate3d(0, 12px, 0) scale(0.988);
   }
-  100% {
+  to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes m3-modal-enter {
-  0% {
+  from {
     opacity: 0;
-    transform: translateY(26px) scale(0.92);
+    transform: translate3d(0, 22px, 0) scale(0.94);
   }
-  68% {
+  to {
     opacity: 1;
-    transform: translateY(-3px) scale(1.012);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes m3-slide-up {
-  0% {
+  from {
     opacity: 0;
-    transform: translateY(24px) scale(0.94);
+    transform: translate3d(0, 20px, 0) scale(0.95);
   }
-  70% {
+  to {
     opacity: 1;
-    transform: translateY(-2px) scale(1.01);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes m3-check-pop {
-  0% {
-    transform: scale(0.55) rotate(-10deg);
+  from {
+    transform: scale(0.58) rotate(-10deg);
   }
-  60% {
-    transform: scale(1.24) rotate(4deg);
-  }
-  100% {
+  to {
     transform: scale(1) rotate(0deg);
   }
 }
 
-@keyframes m3-fab-enter {
-  0% {
-    opacity: 0;
-    transform: scale(0.72) translateY(20px);
+@keyframes m3-star-pop {
+  from {
+    transform: scale(0.52) rotate(-14deg);
   }
-  65% {
-    opacity: 1;
-    transform: scale(1.05) translateY(-2px);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) translateY(0);
+  to {
+    transform: scale(1) rotate(0deg);
   }
 }
 
-@keyframes m3-wave-flow {
+@keyframes m3-pill-select {
   from {
-    background-position-x: 0px;
+    transform: scale(0.93);
   }
   to {
-    background-position-x: 32px;
+    transform: scale(1);
+  }
+}
+
+@keyframes m3-fab-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.78);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes m3-step-next {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes m3-step-prev {
+  from {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes m3-sheet-right {
+  from {
+    opacity: 0;
+    transform: translate3d(32px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes m3-wave-translate {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-32px, 0, 0);
+  }
+}
+
+@keyframes m3-bell-ring {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  12% {
+    transform: rotate(15deg);
+  }
+  24% {
+    transform: rotate(-13deg);
+  }
+  36% {
+    transform: rotate(10deg);
+  }
+  48% {
+    transform: rotate(-7deg);
+  }
+  60% {
+    transform: rotate(3deg);
+  }
+  72% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes m3-timer-halo-pulse {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(1.045, 1.14);
   }
 }
 
@@ -150,6 +249,32 @@
     box-shadow:
       0 1px 2px rgba(11, 87, 208, 0.06),
       0 2px 6px rgba(15, 23, 42, 0.04);
+  }
+
+  /* GPU-composited card hover elevation (avoids animating box-shadow directly) */
+  .m3-card-elevate {
+    position: relative;
+    transition:
+      transform 320ms var(--m3-spring-default),
+      border-color 180ms var(--m3-easing-standard);
+  }
+  .m3-card-elevate::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 1.5px rgba(11, 87, 208, 0.24);
+    opacity: 0;
+    transition: opacity 200ms var(--m3-easing-standard);
+  }
+  .m3-card-elevate:hover {
+    box-shadow:
+      0 4px 12px rgba(11, 87, 208, 0.12),
+      0 10px 26px -4px rgba(11, 87, 208, 0.12);
+  }
+  .m3-card-elevate:hover::after {
+    opacity: 1;
   }
 
   /* Iconic 3x5 crimson double horizontal header rule preserved on pure white */
@@ -192,12 +317,11 @@
     background-color: #FFFFFF;
     color: #424753;
     transition:
-      border-radius 280ms cubic-bezier(0.32, 1.42, 0.48, 1),
-      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
-      border-color 180ms cubic-bezier(0.2, 0, 0, 1),
-      color 180ms cubic-bezier(0.2, 0, 0, 1),
-      transform 220ms cubic-bezier(0.38, 1.38, 0.45, 1),
-      box-shadow 200ms cubic-bezier(0.2, 0, 0, 1);
+      border-radius 280ms var(--m3-spring-fast),
+      background-color 180ms var(--m3-easing-standard),
+      border-color 180ms var(--m3-easing-standard),
+      color 180ms var(--m3-easing-standard),
+      transform 240ms var(--m3-spring-fast);
   }
   .divider-tab:hover {
     background-color: #E8EFFA;
@@ -222,7 +346,7 @@
     color: #001D35;
   }
 
-  /* M3 Expressive Connected Button Group (soft 8px inner corners, active pill morph) */
+  /* M3 Expressive Connected Button Group (soft 10px inner corners, active pill morph) */
   .m3-connected-group {
     display: inline-flex;
     align-items: center;
@@ -241,11 +365,10 @@
     overflow: hidden;
     border-radius: 10px;
     transition:
-      border-radius 280ms cubic-bezier(0.32, 1.42, 0.48, 1),
-      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
-      color 180ms cubic-bezier(0.2, 0, 0, 1),
-      transform 220ms cubic-bezier(0.38, 1.38, 0.45, 1),
-      box-shadow 200ms cubic-bezier(0.2, 0, 0, 1);
+      border-radius 280ms var(--m3-spring-fast),
+      background-color 180ms var(--m3-easing-standard),
+      color 180ms var(--m3-easing-standard),
+      transform 240ms var(--m3-spring-fast);
   }
   .m3-connected-btn:first-child {
     border-top-left-radius: 9999px;
@@ -265,12 +388,14 @@
     color: #FFFFFF;
     font-weight: 700;
     box-shadow: 0 2px 8px rgba(11, 87, 208, 0.28);
+    animation: m3-pill-select 280ms var(--m3-spring-fast) backwards;
   }
   .m3-connected-btn-active-tonal {
     border-radius: 9999px !important;
     background-color: #C2E7FF;
     color: #001D35;
     font-weight: 700;
+    animation: m3-pill-select 280ms var(--m3-spring-fast) backwards;
   }
 
   /* M3 Expressive Framed Dish Photo (20px expressive inner framing) */
@@ -287,12 +412,11 @@
     position: relative;
     overflow: hidden;
     transition:
-      border-radius 260ms cubic-bezier(0.32, 1.42, 0.48, 1),
-      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
-      border-color 180ms cubic-bezier(0.2, 0, 0, 1),
-      color 180ms cubic-bezier(0.2, 0, 0, 1),
-      box-shadow 220ms cubic-bezier(0.2, 0, 0, 1),
-      transform 220ms cubic-bezier(0.38, 1.38, 0.45, 1);
+      border-radius 260ms var(--m3-spring-fast),
+      background-color 180ms var(--m3-easing-standard),
+      border-color 180ms var(--m3-easing-standard),
+      color 180ms var(--m3-easing-standard),
+      transform 240ms var(--m3-spring-fast);
   }
   .m3-btn::after {
     content: '';
@@ -301,7 +425,7 @@
     background: currentColor;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 160ms cubic-bezier(0.2, 0, 0, 1);
+    transition: opacity 160ms var(--m3-easing-standard);
   }
   .m3-btn:hover:not(:disabled)::after {
     opacity: 0.07;
@@ -322,50 +446,91 @@
       50% 100%, 38% 92%, 24% 96%, 17% 83%, 4% 76%, 8% 62%,
       0% 50%, 8% 38%, 4% 24%, 17% 17%, 24% 4%, 38% 8%
     );
-    transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 340ms var(--m3-spring-expressive);
   }
 
   .m3-shape-squircle {
     border-radius: 36% 36% 36% 36% / 36% 36% 36% 36%;
     transition:
-      border-radius 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
-      transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      border-radius 280ms var(--m3-spring-expressive),
+      transform 280ms var(--m3-spring-expressive);
   }
 
   .m3-shape-clover {
     border-radius: 42% 58% 42% 58% / 58% 42% 58% 42%;
     transition:
-      border-radius 320ms cubic-bezier(0.34, 1.56, 0.64, 1),
-      transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      border-radius 320ms var(--m3-spring-expressive),
+      transform 320ms var(--m3-spring-expressive);
   }
 
-  /* M3 Expressive Wavy Progress Indicator (signature Cook Mode & Timer progress bar) */
-  .m3-wavy-bar {
-    height: 10px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='10' viewBox='0 0 32 10'%3E%3Cpath d='M0 5 Q 4 1, 8 5 T 16 5 T 24 5 T 32 5' fill='none' stroke='%23A8C7FA' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E");
-    background-repeat: repeat-x;
-    background-position: 0 center;
-    animation: m3-wave-flow 1.4s linear infinite;
+  /* Pure GPU-composited Wavy Progress SVG Flow (used by WavyProgressBar) */
+  .m3-wave-svg {
+    will-change: transform;
+  }
+  .m3-wave-svg-dark {
+    animation: m3-wave-translate 1.4s linear infinite;
+  }
+  .m3-wave-svg-light {
+    animation: m3-wave-translate 1.6s linear infinite;
+  }
+  .m3-wave-svg[data-paused='true'] {
+    animation-play-state: paused;
   }
 
-  .m3-wavy-bar-light {
-    height: 8px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='8' viewBox='0 0 28 8'%3E%3Cpath d='M0 4 Q 3.5 1, 7 4 T 14 4 T 21 4 T 28 4' fill='none' stroke='%230B57D0' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E");
-    background-repeat: repeat-x;
-    background-position: 0 center;
-    animation: m3-wave-flow 1.6s linear infinite;
+  /* Smooth CSS Grid Accordion (Category Groups, Ingredient Filter, Video Player) */
+  .m3-accordion {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 340ms var(--m3-spring-default),
+      opacity 220ms var(--m3-easing-standard);
+  }
+  .m3-accordion[data-open='true'] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .m3-accordion-inner {
+    overflow: hidden;
   }
 
-  /* M3 Expressive Outlined / Tonal Input Focus */
+  /* Off-screen layout/paint containment for large recipe lists & grids */
+  .recipe-card-contain {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 248px;
+  }
+  .recipe-row-contain {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 72px;
+  }
+
+  /* Finished Floating Timer GPU Expanding Halo & Bell Wiggle (keeps card 100% opaque) */
+  .m3-timer-halo {
+    position: relative;
+  }
+  .m3-timer-halo::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 27px;
+    border: 2.5px solid #B3261E;
+    pointer-events: none;
+    animation: m3-timer-halo-pulse 1.5s var(--m3-easing-emphasized) infinite;
+  }
+  .m3-bell-ring {
+    transform-origin: 50% 15%;
+    animation: m3-bell-ring 1.35s var(--m3-easing-standard) infinite;
+  }
+
+  /* M3 Expressive Outlined / Tonal Input Focus (removed unused border-radius transition) */
   .m3-input {
     border: 1.5px solid #C5CCD8;
     border-radius: 16px;
     background-color: #FFFFFF;
     transition:
-      border-color 180ms cubic-bezier(0.2, 0, 0, 1),
-      border-radius 240ms cubic-bezier(0.32, 1.42, 0.48, 1),
-      box-shadow 200ms cubic-bezier(0.2, 0, 0, 1),
-      background-color 180ms cubic-bezier(0.2, 0, 0, 1);
+      border-color 180ms var(--m3-easing-standard),
+      box-shadow 200ms var(--m3-easing-standard),
+      background-color 180ms var(--m3-easing-standard);
   }
   .m3-input:hover {
     border-color: #747775;
@@ -376,47 +541,64 @@
     outline: none;
   }
 
-  /* M3 Expressive Spatial Spring Entrance Utilities */
+  /* M3 Expressive Spatial Spring Entrance Utilities
+     Uses `backwards` (not `both`) so resting transform:none is restored post-entrance,
+     preventing Animation-origin cascade locks on :hover/:active and freeing GPU layers. */
   .animate-backdrop-enter {
-    animation: m3-fade-in 220ms cubic-bezier(0.2, 0, 0, 1) both;
+    animation: m3-fade-in 200ms var(--m3-easing-standard) backwards;
   }
   .animate-card-enter {
-    animation: m3-card-enter 480ms cubic-bezier(0.32, 1.32, 0.48, 1) both;
+    animation: m3-card-enter 440ms var(--m3-spring-default) backwards;
   }
   .animate-view-enter {
-    animation: m3-view-enter 340ms cubic-bezier(0.05, 0.7, 0.1, 1) both;
+    animation: m3-view-enter 320ms var(--m3-easing-emphasized) backwards;
   }
   .animate-modal-enter {
-    animation: m3-modal-enter 420ms cubic-bezier(0.32, 1.34, 0.48, 1) both;
+    animation: m3-modal-enter 460ms var(--m3-spring-expressive) backwards;
   }
   .animate-slide-up {
-    animation: m3-slide-up 400ms cubic-bezier(0.32, 1.36, 0.48, 1) both;
+    animation: m3-slide-up 420ms var(--m3-spring-default) backwards;
   }
   .animate-fab-enter {
-    animation: m3-fab-enter 440ms cubic-bezier(0.34, 1.48, 0.52, 1) both;
+    animation: m3-fab-enter 480ms var(--m3-spring-expressive) backwards;
   }
   .animate-check-pop {
-    animation: m3-check-pop 340ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    animation: m3-check-pop 340ms var(--m3-spring-expressive) backwards;
+  }
+  .m3-star-pop {
+    animation: m3-star-pop 380ms var(--m3-spring-expressive) backwards;
+  }
+  .m3-pill-select {
+    animation: m3-pill-select 280ms var(--m3-spring-fast) backwards;
+  }
+  .m3-step-next {
+    animation: m3-step-next 360ms var(--m3-spring-default) backwards;
+  }
+  .m3-step-prev {
+    animation: m3-step-prev 360ms var(--m3-spring-default) backwards;
+  }
+  .m3-sheet-right {
+    animation: m3-sheet-right 340ms var(--m3-spring-default) backwards;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-backdrop-enter,
-  .animate-card-enter,
-  .animate-view-enter,
-  .animate-modal-enter,
-  .animate-slide-up,
-  .animate-fab-enter,
-  .animate-check-pop,
-  .m3-wavy-bar,
-  .m3-wavy-bar-light {
-    animation: none !important;
+  html {
+    scroll-behavior: auto !important;
   }
-  .m3-btn,
-  .divider-tab,
-  .m3-connected-btn,
-  .m3-input {
-    transition: none !important;
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .m3-wave-svg,
+  .m3-bell-ring,
+  .m3-timer-halo::before {
+    animation: none !important;
   }
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import {
   Award,
   BarChart3,
@@ -12,6 +12,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
+import { useModalBehavior } from '@/hooks/useModalBehavior';
 import { formatCookDate, getFamilyCookSummary } from '@/lib/cook-stats';
 import type { CookNote, Recipe } from '@/lib/types';
 
@@ -30,6 +31,9 @@ export function CookSummaryModal({
   onSelectRecipe,
   onClose,
 }: CookSummaryModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalBehavior(dialogRef, onClose);
+
   const summary = useMemo(
     () => getFamilyCookSummary(recipes, cookNotes),
     [recipes, cookNotes]
@@ -42,9 +46,12 @@ export function CookSummaryModal({
       role="dialog"
       aria-modal="true"
       aria-label="Family cook totals and summaries"
-      className="no-print animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm"
+      className="no-print animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 sm:backdrop-blur-[2px]"
     >
-      <div className="index-card animate-modal-enter flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden !rounded-[32px] shadow-2xl">
+      <div
+        ref={dialogRef}
+        className="index-card animate-modal-enter flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden !rounded-[32px] shadow-2xl"
+      >
         {/* Material 3 Expressive Dialog Header */}
         <header className="index-card-header flex items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3.5">
@@ -246,8 +253,8 @@ export function CookSummaryModal({
                           </div>
                           <div className="h-2 w-full overflow-hidden rounded-full bg-m3-surface-container">
                             <div
-                              style={{ width: `${pct}%` }}
-                              className="h-full rounded-full bg-m3-primary transition-[width] duration-300 ease-m3"
+                              style={{ transform: `scaleX(${pct / 100})` }}
+                              className="h-full w-full origin-left rounded-full bg-m3-primary transition-transform duration-300 ease-m3"
                             />
                           </div>
                         </li>

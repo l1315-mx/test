@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -29,6 +30,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { useModalBehavior } from '@/hooks/useModalBehavior';
 import { formatCookDate, getRecipeCookSummary, RATING_LABELS } from '@/lib/cook-stats';
 import { compressImageFile } from '@/lib/image-compress';
 import { formatScaledIngredient, parseIngredientsText } from '@/lib/ingredients';
@@ -37,8 +39,12 @@ import { getRecipePrimaryCategory } from '@/lib/smart-tagging';
 import { detectSocialPlatform } from '@/lib/social-recipe-parser';
 import { buildStepIngredientMatcher } from '@/lib/step-ingredients';
 import type { CookNote, FamilyMember, Recipe, RecipeCollection } from '@/lib/types';
-import { CookModeOverlay } from './CookModeOverlay';
 import { MediaImage, primeMediaCache } from './MediaImage';
+
+const CookModeOverlay = dynamic(
+  () => import('./CookModeOverlay').then((m) => m.CookModeOverlay),
+  { ssr: false }
+);
 
 function getTodayLocalDate(): string {
   const now = new Date();
@@ -90,6 +96,7 @@ export function RecipeDetail({
   const [noteText, setNoteText] = useState('');
   const [reviewRating, setReviewRating] = useState<number>(0);
   const [hoverRating, setHoverRating] = useState<number>(0);
+  const [ratingPopSeed, setRatingPopSeed] = useState<number>(0);
   const [wouldMakeAgain, setWouldMakeAgain] = useState<boolean | null>(null);
   const [cookedAt, setCookedAt] = useState<string>(() => getTodayLocalDate());
   const [notePhotoPreview, setNotePhotoPreview] = useState<{
@@ -99,6 +106,21 @@ export function RecipeDetail({
   } | null>(null);
   const [savingNote, setSavingNote] = useState(false);
   const [noteError, setNoteError] = useState('');
+
+  const scansDialogRef = useRef<HTMLDivElement | null>(null);
+  const rateScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleCloseScans = useCallback(() => setScansModalOpen(false), []);
+  useModalBehavior(scansDialogRef, handleCloseScans, scansModalOpen);
+
+  useEffect(() => {
+    return () => {
+      if (rateScrollTimerRef.current) {
+        clearTimeout(rateScrollTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCloseCookMode = useCallback(() => setCookModeOpen(false), []);
 
   const baseServings = Math.max(1, recipe.servings || 4);
   const scale = targetServings / baseServings;
@@ -110,13 +132,20 @@ export function RecipeDetail({
     () => buildStepIngredientMatcher(recipe.ingredientsText, scale),
     [recipe.ingredientsText, scale]
   );
+  const parsedSteps = useMemo(
+    () => recipe.steps.map((step) => parseStep(step, showInlineAmounts)),
+    [recipe.steps, parseStep, showInlineAmounts]
+  );
   const cookSummary = useMemo(() => getRecipeCookSummary(notes), [notes]);
   const socialPlatform = useMemo(
     () => (recipe.sourceUrl ? detectSocialPlatform(recipe.sourceUrl) : null),
     [recipe.sourceUrl]
   );
   const totalMinutes = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
-  const recipeCollections = collections.filter((c) => recipe.collections.includes(c.id));
+  const recipeCollections = useMemo(
+    () => collections.filter((c) => recipe.collections.includes(c.id)),
+    [collections, recipe.collections]
+  );
   const recipeCategory = useMemo(
     () =>
       getRecipePrimaryCategory(
@@ -126,9 +155,14 @@ export function RecipeDetail({
     [recipe, recipeCollections]
   );
 
-  const scrollToReviews = () => {
-    document.getElementById('cook-reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  const scrollToReviews = useCallback(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document
+      .getElementById('cook-reviews')
+      ?.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
+  }, []);
 
   const toggleIngredient = (idx: number) => {
     setCheckedIngredients((prev) => {
@@ -545,6 +579,7 @@ export function RecipeDetail({
                       mediaId={recipe.heroMediaId || undefined}
                       imageUrl={recipe.heroImageUrl || undefined}
                       alt={recipe.title}
+                      priority
                       className="h-full w-full object-cover transition-transform duration-500 ease-m3-spatial hover:scale-[1.04]"
                     />
                   </div>
@@ -554,16 +589,22 @@ export function RecipeDetail({
           </div>
 
           {/* Collapsible Privacy-Enhanced Video Player for YouTube / Shorts Recipes */}
-          {showVideoPlayer && socialPlatform?.embedUrl && !isOffline && (
-            <div className="no-print animate-view-enter mt-5 overflow-hidden rounded-[24px] border border-paper-border bg-[#111318] shadow-card">
-              <div className="aspect-video w-full">
-                <iframe
-                  src={socialPlatform.embedUrl}
-                  title={`Recipe video for ${recipe.title}`}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  className="h-full w-full border-0"
-                />
+          {socialPlatform?.embedUrl && !isOffline && (
+            <div className="no-print m3-accordion" data-open={showVideoPlayer ? 'true' : 'false'}>
+              <div className="m3-accordion-inner">
+                {showVideoPlayer && (
+                  <div className="mt-5 overflow-hidden rounded-[24px] border border-paper-border bg-[#111318] shadow-card">
+                    <div className="aspect-video w-full">
+                      <iframe
+                        src={socialPlatform.embedUrl}
+                        title={`Recipe video for ${recipe.title}`}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        className="h-full w-full border-0"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -661,7 +702,7 @@ export function RecipeDetail({
                     <button
                       type="button"
                       onClick={() => toggleIngredient(line.index)}
-                      className={`group flex w-full items-start gap-2.5 rounded-xl px-2 py-0.5 text-left transition-colors duration-200 hover:bg-m3-surface-container-high/70 ${
+                      className={`group flex w-full items-start gap-2.5 rounded-xl px-2 py-0.5 text-left transition-[colors,transform] duration-200 hover:bg-m3-surface-container-high/70 active:scale-[0.985] ${
                         checked ? 'text-ink-subtle line-through' : 'text-ink'
                       }`}
                     >
@@ -723,13 +764,13 @@ export function RecipeDetail({
             </div>
 
             <ol className="mt-4 space-y-4">
-              {recipe.steps.map((step, idx) => {
+              {recipe.steps.map((_, idx) => {
                 const checked = checkedSteps.has(idx);
-                const segments = parseStep(step, showInlineAmounts);
+                const segments = parsedSteps[idx] || [];
                 return (
                   <li
                     key={idx}
-                    className={`print-avoid-break rounded-2xl border border-transparent px-3 py-2 transition-all duration-200 ease-m3 ${
+                    className={`print-avoid-break rounded-2xl border border-transparent px-3 py-2 transition-[opacity,background-color,border-color] duration-200 ease-m3 ${
                       checked
                         ? 'bg-m3-surface-container/60 opacity-60'
                         : 'hover:border-paper-border hover:bg-white/80'
@@ -872,10 +913,8 @@ export function RecipeDetail({
               <div className="space-y-1.5 md:col-span-4">
                 {[5, 4, 3, 2, 1].map((star, idx) => {
                   const count = cookSummary.ratingDistribution[idx];
-                  const pct =
-                    cookSummary.ratedCount > 0
-                      ? Math.round((count / cookSummary.ratedCount) * 100)
-                      : 0;
+                  const ratio =
+                    cookSummary.ratedCount > 0 ? count / cookSummary.ratedCount : 0;
                   return (
                     <div key={star} className="flex items-center gap-2 text-xs">
                       <span className="inline-flex w-8 shrink-0 items-center justify-end gap-0.5 font-mono font-medium text-ink-muted">
@@ -884,8 +923,8 @@ export function RecipeDetail({
                       </span>
                       <div className="h-2 flex-1 overflow-hidden rounded-full bg-m3-surface-container">
                         <div
-                          style={{ width: `${pct}%` }}
-                          className="h-full rounded-full bg-amber-400 transition-[width] duration-300 ease-m3"
+                          style={{ transform: `scaleX(${ratio})` }}
+                          className="h-full w-full origin-left rounded-full bg-amber-400 transition-transform duration-300 ease-m3"
                         />
                       </div>
                       <span className="w-6 shrink-0 text-right font-mono text-[11px] text-ink-subtle">
@@ -968,20 +1007,31 @@ export function RecipeDetail({
                 >
                   {[1, 2, 3, 4, 5].map((star) => {
                     const active = star <= (hoverRating || reviewRating);
+                    const confirmed = star <= reviewRating;
                     return (
                       <button
                         key={star}
                         type="button"
-                        onClick={() => setReviewRating(star === reviewRating ? 0 : star)}
+                        onClick={() => {
+                          const next = star === reviewRating ? 0 : star;
+                          setReviewRating(next);
+                          if (next > 0) setRatingPopSeed((s) => s + 1);
+                        }}
                         onMouseEnter={() => setHoverRating(star)}
                         aria-label={`Rate ${star} out of 5 stars`}
                         aria-pressed={reviewRating === star}
                         className="m3-btn rounded-full p-1 hover:bg-amber-100/70"
                       >
                         <Star
-                          className={`h-5 w-5 transition-colors ${
+                          key={confirmed ? `${star}-${ratingPopSeed}` : star}
+                          style={
+                            confirmed && ratingPopSeed > 0
+                              ? { animationDelay: `${(star - 1) * 35}ms` }
+                              : undefined
+                          }
+                          className={`h-5 w-5 transition-transform duration-200 ease-m3-spring hover:scale-125 ${
                             active
-                              ? 'animate-check-pop fill-amber-400 text-amber-500'
+                              ? `fill-amber-400 text-amber-500 ${confirmed && ratingPopSeed > 0 ? 'm3-star-pop' : ''}`
                               : 'text-m3-outline-variant hover:text-amber-400'
                           }`}
                         />
@@ -1109,8 +1159,8 @@ export function RecipeDetail({
             notes.map((note, idx) => (
               <div
                 key={note.id}
-                style={{ animationDelay: `${Math.min(idx * 45, 270)}ms` }}
-                className="index-card animate-card-enter overflow-hidden"
+                style={idx < 8 ? { animationDelay: `${Math.min(idx * 35, 240)}ms` } : undefined}
+                className={`index-card overflow-hidden ${idx < 8 ? 'animate-card-enter' : ''}`}
               >
                 <div className="index-card-header flex items-center justify-between gap-2 px-5 py-2.5">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
@@ -1202,10 +1252,11 @@ export function RecipeDetail({
       {/* Original Recipe Card Scans Viewer Modal */}
       {scansModalOpen && recipe.scanMediaIds.length > 0 && (
         <div
+          ref={scansDialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Original recipe card scans"
-          className="no-print animate-backdrop-enter fixed inset-0 z-50 flex flex-col bg-[#111318]/95 p-4 backdrop-blur-sm sm:p-6"
+          className="no-print animate-backdrop-enter fixed inset-0 z-50 flex flex-col bg-[#111318]/95 p-4 sm:p-6 sm:backdrop-blur-[2px]"
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-white">
             <div>
@@ -1346,11 +1397,12 @@ export function RecipeDetail({
           onStartTimer={onStartTimer}
           onRateCook={() => {
             setCookModeOpen(false);
-            setTimeout(() => {
+            if (rateScrollTimerRef.current) clearTimeout(rateScrollTimerRef.current);
+            rateScrollTimerRef.current = setTimeout(() => {
               scrollToReviews();
             }, 120);
           }}
-          onClose={() => setCookModeOpen(false)}
+          onClose={handleCloseCookMode}
         />
       )}
     </>

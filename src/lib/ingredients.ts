@@ -94,7 +94,7 @@ function parseSingleNumber(token: string): number | undefined {
 
 const NUM_PATTERN = '(?:\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|\\d+(?:\\.\\d+)?)';
 const LEADING_AMOUNT_REGEX = new RegExp(
-  `^(${NUM_PATTERN})(?:\\s*(?:-|–|—|to)\\s*(${NUM_PATTERN}))?\\s+(.*)$`,
+  `^(${NUM_PATTERN})(?:\\s*(?:-|–|—|to)\\s*(${NUM_PATTERN}))?(?:\\s+|(?=[a-zA-Z]))(.*)$`,
   'i'
 );
 

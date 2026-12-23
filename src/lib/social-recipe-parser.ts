@@ -52,7 +52,12 @@ export function detectSocialPlatform(rawUrl: string): SocialPlatformInfo | null 
   }
   const host = u.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
 
-  if (host === 'youtu.be' || host.endsWith('youtube.com') || host === 'youtube-nocookie.com') {
+  if (
+    host === 'youtu.be' ||
+    host === 'youtube.com' ||
+    host.endsWith('.youtube.com') ||
+    host === 'youtube-nocookie.com'
+  ) {
     const yt = extractYouTubeVideoId(rawUrl);
     return {
       platform: 'youtube',

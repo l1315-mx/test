@@ -1,6 +1,12 @@
 import * as cheerio from 'cheerio';
 import { parseRecipeFromHtml } from './recipe-html-parser';
 import {
+  isBlockedHostname,
+  safeFetchText,
+  safeResolveRedirectUrl,
+  type SafeFetchTextResult,
+} from './safe-fetch';
+import {
   detectSocialPlatform,
   extractFirstUrlFromText,
   extractYouTubeVideoId,
@@ -8,56 +14,26 @@ import {
 } from './social-recipe-parser';
 import type { ImportedRecipeDraft } from './types';
 
+export { isBlockedHostname };
+
 const FETCH_TIMEOUT_MS = 10_000;
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
-export function isBlockedHostname(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
-  if (
-    lower === 'localhost' ||
-    lower === '::1' ||
-    lower.endsWith('.local') ||
-    lower.endsWith('.internal')
-  ) {
-    return true;
-  }
-  const ipv4 = lower.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-  if (ipv4) {
-    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-    if (
-      a === 10 ||
-      a === 127 ||
-      a === 0 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 async function fetchWithTimeout(
   url: string,
   headers: Record<string, string> = {}
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    return await fetch(url, {
-      signal: controller.signal,
-      redirect: 'follow',
-      headers: {
-        'User-Agent': BROWSER_USER_AGENT,
-        'Accept-Language': 'en-US,en;q=0.9',
-        ...headers,
-      },
-    });
-  } finally {
-    clearTimeout(timer);
-  }
+): Promise<SafeFetchTextResult> {
+  return safeFetchText(url, {
+    timeoutMs: FETCH_TIMEOUT_MS,
+    maxBytes: 4_000_000,
+    maxRedirects: 5,
+    headers: {
+      'User-Agent': BROWSER_USER_AGENT,
+      'Accept-Language': 'en-US,en;q=0.9',
+      ...headers,
+    },
+  });
 }
 
 function extractBalancedJsonObject(source: string, marker: string): Record<string, unknown> | null {
@@ -136,7 +112,7 @@ async function fetchYouTubeCaptionTranscript(
     });
     if (!res.ok) return '';
 
-    const xml = await res.text();
+    const xml = res.text;
     const $ = cheerio.load(xml, { xmlMode: true });
     const parts: string[] = [];
     $('text, s, p').each((_, el) => {
@@ -173,7 +149,7 @@ async function importFromYouTube(
       Accept: 'text/html,application/xhtml+xml',
     });
     if (res.ok) {
-      const html = await res.text();
+      const html = res.text;
       playerResponse =
         extractBalancedJsonObject(html, 'var ytInitialPlayerResponse =') ||
         extractBalancedJsonObject(html, 'ytInitialPlayerResponse =');
@@ -218,7 +194,7 @@ async function importFromYouTube(
         { Accept: 'application/json' }
       );
       if (oembedRes.ok) {
-        const oembed = (await oembedRes.json()) as {
+        const oembed = JSON.parse(oembedRes.text) as {
           title?: string;
           author_name?: string;
           thumbnail_url?: string;
@@ -282,9 +258,12 @@ async function importFromTikTok(
   try {
     const parsed = new URL(rawUrl);
     if (/^(?:vm|vt)\.tiktok\.com$/i.test(parsed.hostname)) {
-      const headRes = await fetchWithTimeout(rawUrl, { Accept: 'text/html' });
-      if (headRes.url && !isBlockedHostname(new URL(headRes.url).hostname)) {
-        targetUrl = headRes.url;
+      const resolved = await safeResolveRedirectUrl(rawUrl, {
+        timeoutMs: FETCH_TIMEOUT_MS,
+        headers: { 'User-Agent': BROWSER_USER_AGENT, Accept: 'text/html' },
+      });
+      if (resolved && !isBlockedHostname(new URL(resolved).hostname)) {
+        targetUrl = resolved;
       }
     }
   } catch {
@@ -298,7 +277,7 @@ async function importFromTikTok(
       { Accept: 'application/json' }
     );
     if (oembedRes.ok) {
-      const data = (await oembedRes.json()) as {
+      const data = JSON.parse(oembedRes.text) as {
         title?: string;
         author_name?: string;
         author_unique_id?: string;
@@ -352,7 +331,25 @@ async function importFromReddit(
   let heroImageUrl = '';
 
   try {
-    const parsed = new URL(rawUrl);
+    let targetUrl = rawUrl;
+    const initialParsed = new URL(rawUrl);
+    const initialHost = initialParsed.hostname.toLowerCase().replace(/^www\./, '');
+    if (initialHost === 'redd.it' || /\/s\/[a-zA-Z0-9]+/.test(initialParsed.pathname)) {
+      try {
+        const resolved = await safeResolveRedirectUrl(rawUrl, {
+          timeoutMs: FETCH_TIMEOUT_MS,
+          headers: {
+            'User-Agent': 'FamilyTableCookbook/1.0 (personal family recipe box)',
+            Accept: 'text/html',
+          },
+        });
+        if (resolved) targetUrl = resolved;
+      } catch {
+        // Keep original URL
+      }
+    }
+
+    const parsed = new URL(targetUrl);
     const cleanPath = parsed.pathname.replace(/\/+$/, '');
     const jsonUrl = `https://www.reddit.com${cleanPath}.json?raw_json=1`;
     const res = await fetchWithTimeout(jsonUrl, {
@@ -361,7 +358,7 @@ async function importFromReddit(
     });
 
     if (res.ok) {
-      const listings = (await res.json()) as Array<{
+      const listings = JSON.parse(res.text) as Array<{
         data?: {
           children?: Array<{
             data?: {
@@ -433,7 +430,7 @@ async function importFromGenericSocialHtml(
       Accept: 'text/html,application/xhtml+xml',
     });
     if (res.ok) {
-      const html = await res.text();
+      const html = res.text;
 
       // First check if the page embeds standard Schema.org Recipe JSON-LD (common on Pinterest or linked posts)
       const htmlDraft = parseRecipeFromHtml(html, { sourceUrl: rawUrl });

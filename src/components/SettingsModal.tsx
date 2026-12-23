@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { startRegistration } from '@simplewebauthn/browser';
 import {
   Check,
@@ -21,6 +21,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { useModalBehavior } from '@/hooks/useModalBehavior';
 import { exportCookbookJson, exportCookbookMarkdown } from '@/lib/export-cookbook';
 import {
   countOfflineMedia,
@@ -66,6 +67,10 @@ export function SettingsModal({
   onSignOut,
   onClose,
 }: SettingsModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useModalBehavior(dialogRef, onClose);
+
   const [cookbookName, setCookbookName] = useState(status.cookbookName);
   const [joinCode, setJoinCode] = useState(status.joinCode || '');
   const [savingSettings, setSavingSettings] = useState(false);
@@ -94,7 +99,18 @@ export function SettingsModal({
   const [syncingNow, setSyncingNow] = useState(false);
 
   useEffect(() => {
-    countOfflineMedia().then(setCachedMediaCount).catch(() => {});
+    let cancelled = false;
+    countOfflineMedia()
+      .then((count) => {
+        if (!cancelled) setCachedMediaCount(count);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
   }, []);
 
   const handlePrefetchMedia = async () => {
@@ -162,7 +178,8 @@ export function SettingsModal({
     try {
       await navigator.clipboard.writeText(joinCode);
       setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedCode(false), 2000);
     } catch {
       // Clipboard blocked
     }
@@ -292,9 +309,12 @@ export function SettingsModal({
       role="dialog"
       aria-modal="true"
       aria-label="Family cookbook settings"
-      className="no-print animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm"
+      className="no-print animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 sm:backdrop-blur-[2px]"
     >
-      <div className="index-card animate-modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden !rounded-[32px] shadow-2xl">
+      <div
+        ref={dialogRef}
+        className="index-card animate-modal-enter flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden !rounded-[32px] shadow-2xl"
+      >
         <header className="index-card-header flex items-center justify-between px-6 py-4">
           <div>
             <span className="block text-xs font-bold text-m3-primary">

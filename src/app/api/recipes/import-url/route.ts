@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getSessionMember } from '@/lib/passkey-session';
 import { parseRecipeFromHtml } from '@/lib/recipe-html-parser';
-import { importRecipeFromSocialOrVideo, isBlockedHostname } from '@/lib/social-importer';
+import { isBlockedHostname, safeFetchText } from '@/lib/safe-fetch';
+import { importRecipeFromSocialOrVideo } from '@/lib/social-importer';
 import { detectSocialPlatform } from '@/lib/social-recipe-parser';
 import type { ImportedRecipeDraft } from '@/lib/types';
 
@@ -53,18 +54,16 @@ export async function POST(request: Request) {
   });
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10_000);
-    const res = await fetch(parsedUrl.toString(), {
-      signal: controller.signal,
+    const res = await safeFetchText(parsedUrl.toString(), {
+      timeoutMs: 10_000,
+      maxBytes: 4_000_000,
+      maxRedirects: 5,
       headers: {
         'User-Agent':
           'Mozilla/5.0 (compatible; FamilyTableCookbook/1.0; +https://familytable.local)',
         Accept: 'text/html,application/xhtml+xml',
       },
-      redirect: 'follow',
     });
-    clearTimeout(timeout);
 
     if (!res.ok) {
       return NextResponse.json(
@@ -74,8 +73,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const html = await res.text();
-    const draft = parseRecipeFromHtml(html, { sourceUrl: parsedUrl.toString() });
+    const draft = parseRecipeFromHtml(res.text, { sourceUrl: res.url || parsedUrl.toString() });
     return NextResponse.json(draft);
   } catch (err) {
     console.error('URL import error:', err);

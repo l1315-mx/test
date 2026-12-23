@@ -8,6 +8,7 @@ import type { Recipe } from '@/lib/types';
 
 const MAX_BATCH_ITEMS = 15;
 const MAX_HTML_CHARS_PER_FILE = 4_000_000;
+const MAX_TOTAL_BATCH_BYTES = 12_000_000; // Stay safely under Cloud Run 32 MB limit & avoid heap spikes
 
 interface BatchItemInput {
   html?: string;
@@ -40,6 +41,14 @@ export async function POST(request: Request) {
   }
 
   try {
+    const contentLength = Number(request.headers.get('content-length') || 0);
+    if (Number.isFinite(contentLength) && contentLength > MAX_TOTAL_BATCH_BYTES) {
+      return NextResponse.json(
+        { error: 'Batch payload exceeds 12 MB limit. Please import fewer files per batch.' },
+        { status: 413 }
+      );
+    }
+
     const body = (await request.json()) as {
       items?: BatchItemInput[];
       collectionIds?: string[];
@@ -60,6 +69,19 @@ export async function POST(request: Request) {
         { error: `Please send at most ${MAX_BATCH_ITEMS} HTML files per batch.` },
         { status: 400 }
       );
+    }
+
+    let totalHtmlBytes = 0;
+    for (const item of rawItems) {
+      if (typeof item.html === 'string') {
+        totalHtmlBytes += Buffer.byteLength(item.html, 'utf8');
+        if (totalHtmlBytes > MAX_TOTAL_BATCH_BYTES) {
+          return NextResponse.json(
+            { error: 'Batch HTML size exceeds 12 MB limit. Please import fewer files per batch.' },
+            { status: 413 }
+          );
+        }
+      }
     }
 
     const db = getAdminDb();
@@ -119,6 +141,8 @@ export async function POST(request: Request) {
     const results: BatchImportItemResult[] = [];
     let importedCount = 0;
     let skippedCount = 0;
+    const writeBatch = db.batch();
+    let batchWrites = 0;
 
     for (const item of rawItems) {
       const fileName =
@@ -241,7 +265,9 @@ export async function POST(request: Request) {
           updatedAt: now,
         };
 
-        const ref = await db.collection('recipes').add(recipeData);
+        const ref = db.collection('recipes').doc();
+        writeBatch.set(ref, recipeData);
+        batchWrites += 1;
         importedCount += 1;
         results.push({
           fileName,
@@ -259,6 +285,10 @@ export async function POST(request: Request) {
           reason: 'Could not parse or save this file.',
         });
       }
+    }
+
+    if (batchWrites > 0) {
+      await writeBatch.commit();
     }
 
     return NextResponse.json({

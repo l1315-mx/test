@@ -247,7 +247,7 @@ const CATEGORY_TITLE_RULES: Record<Exclude<RecipeCategoryId, 'other'>, KeywordRu
   sauces: [
     {
       pattern:
-        /\b(?:sauces?|vinaigrette|salad\s*dressing|dressing|marinades?|glazes?|gravies?|gravy|pesto|chimichurri|aioli|mayonnaise|hollandaise|bearnaise|bechamel|teriyaki\s*sauce|bbq\s*sauce|barbecue\s*sauce|hot\s*sauce|salsa|pico\s*de\s*gallo|chutney|compote|curd|jam|jelly|marmalade|relish|pickles?|pickled|spice\s*rub|dry\s*rub|seasoning\s*(?:mix|blend)|taco\s*seasoning|ranch\s*dressing|tahini\s*sauce|peanut\s*sauce|tartar\s*sauce|remoulade|enchilda\s*sauce|marinara)\b/i,
+        /\b(?:sauces?|vinaigrette|salad\s*dressing|dressing|marinades?|glazes?|gravies?|gravy|pesto|chimichurri|aioli|mayonnaise|hollandaise|bearnaise|bechamel|teriyaki\s*sauce|bbq\s*sauce|barbecue\s*sauce|hot\s*sauce|salsa|pico\s*de\s*gallo|chutney|compote|curd|jam|jelly|marmalade|relish|pickles?|pickled|spice\s*rub|dry\s*rub|seasoning\s*(?:mix|blend)|taco\s*seasoning|ranch\s*dressing|tahini\s*sauce|peanut\s*sauce|tartar\s*sauce|remoulade|enchilada\s*sauce|marinara)\b/i,
       weight: 9,
     },
   ],
@@ -333,8 +333,32 @@ const AUTO_TAG_RULES: AutoTagRule[] = [
 const MEAT_OR_FISH_REGEX =
   /\b(?:chicken|beef|pork|steak|bacon|ham|sausage|turkey|lamb|veal|duck|venison|prosciutto|pepperoni|salami|chorizo|pancetta|anchov|salmon|shrimp|prawn|cod|tuna|fish|crab|lobster|scallop|clam|mussel|oyster|tilapia|halibut|trout|meatball|meatloaf|brisket|ribs?|chicken\s*broth|beef\s*broth|chicken\s*stock|beef\s*stock|fish\s*sauce|gelatin)\b/i;
 
+const GLOBAL_REGEX_CACHE = new WeakMap<RegExp, RegExp>();
+
+const EXPLICIT_TAG_OVERRIDE_PATTERNS: Array<{
+  regex: RegExp;
+  cat: Exclude<RecipeCategoryId, 'other'>;
+}> = (
+  Object.entries(EXPLICIT_TAG_OVERRIDES) as Array<[string, RecipeCategoryId]>
+)
+  .filter(
+    (entry): entry is [string, Exclude<RecipeCategoryId, 'other'>] => entry[1] !== 'other'
+  )
+  .map(([key, cat]) => ({
+    regex: new RegExp(`\\b${key.replace('-', '[\\s-]?')}\\b`, 'i'),
+    cat,
+  }));
+
 function countRegexMatches(text: string, regex: RegExp): number {
-  const globalRegex = new RegExp(regex.source, regex.flags.includes('g') ? regex.flags : `${regex.flags}g`);
+  let globalRegex = GLOBAL_REGEX_CACHE.get(regex);
+  if (!globalRegex) {
+    globalRegex = new RegExp(
+      regex.source,
+      regex.flags.includes('g') ? regex.flags : `${regex.flags}g`
+    );
+    GLOBAL_REGEX_CACHE.set(regex, globalRegex);
+  }
+  globalRegex.lastIndex = 0;
   let count = 0;
   for (const _ of text.matchAll(globalRegex)) {
     count++;
@@ -378,8 +402,8 @@ export function analyzeRecipeForTagsAndGroup(input: RecipeAnalysisInput): Recipe
     }
   }
   for (const colName of collectionNames) {
-    for (const [key, cat] of Object.entries(EXPLICIT_TAG_OVERRIDES)) {
-      if (cat !== 'other' && new RegExp(`\\b${key.replace('-', '[\\s-]?')}\\b`, 'i').test(colName)) {
+    for (const { regex, cat } of EXPLICIT_TAG_OVERRIDE_PATTERNS) {
+      if (regex.test(colName)) {
         addScore(cat, 10);
       }
     }

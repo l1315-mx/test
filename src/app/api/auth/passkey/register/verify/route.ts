@@ -25,29 +25,30 @@ export async function POST(request: Request) {
 
     const db = getAdminDb();
     const challengeRef = db.collection('webauthnChallenges').doc(challengeId);
-    const challengeSnap = await challengeRef.get();
-    if (!challengeSnap.exists) {
+    const challengeData = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(challengeRef);
+      if (!snap.exists) return null;
+      tx.delete(challengeRef);
+      return snap.data() as {
+        type: string;
+        mode: 'setup' | 'join' | 'add';
+        challenge: string;
+        uid: string;
+        displayName: string;
+        cookbookName: string;
+        joinCode: string;
+        seedStarterRecipes: boolean;
+        label: string;
+        expiresAt: string;
+      };
+    });
+
+    if (!challengeData) {
       return NextResponse.json(
         { error: 'Passkey registration expired. Please try again.' },
         { status: 400 }
       );
     }
-
-    const challengeData = challengeSnap.data() as {
-      type: string;
-      mode: 'setup' | 'join' | 'add';
-      challenge: string;
-      uid: string;
-      displayName: string;
-      cookbookName: string;
-      joinCode: string;
-      seedStarterRecipes: boolean;
-      label: string;
-      expiresAt: string;
-    };
-
-    // Consume one-time challenge immediately
-    await challengeRef.delete();
 
     if (challengeData.type !== 'registration' || Date.parse(challengeData.expiresAt) <= Date.now()) {
       return NextResponse.json(

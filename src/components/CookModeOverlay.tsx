@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -17,6 +17,7 @@ import {
 import { formatScaledIngredient, parseIngredientsText } from '@/lib/ingredients';
 import { buildStepIngredientMatcher } from '@/lib/step-ingredients';
 import type { Recipe } from '@/lib/types';
+import { WavyProgressBar } from './WavyProgressBar';
 
 interface CookModeOverlayProps {
   recipe: Recipe;
@@ -42,10 +43,27 @@ export function CookModeOverlay({
   onClose,
 }: CookModeOverlayProps) {
   const [stepIndex, setStepIndex] = useState(0);
+  const [stepDirection, setStepDirection] = useState<1 | -1>(1);
   const [showIngredients, setShowIngredients] = useState(false);
   const [showInlineAmounts, setShowInlineAmounts] = useState(true);
   const [fontScale, setFontScale] = useState<'md' | 'lg' | 'xl'>('lg');
   const [wakeLockActive, setWakeLockActive] = useState(false);
+
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const goToStep = useCallback(
+    (targetIdx: number) => {
+      setStepIndex((prev) => {
+        const clamped = Math.max(0, Math.min(recipe.steps.length - 1, targetIdx));
+        if (clamped !== prev) {
+          setStepDirection(clamped > prev ? 1 : -1);
+        }
+        return clamped;
+      });
+    },
+    [recipe.steps.length]
+  );
 
   const parsedIngredients = useMemo(
     () => parseIngredientsText(recipe.ingredientsText),
@@ -88,12 +106,20 @@ export function CookModeOverlay({
     document.addEventListener('visibilitychange', handleVisibility);
 
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
       if (e.key === 'ArrowRight') {
-        setStepIndex((i) => Math.min(recipe.steps.length - 1, i + 1));
+        setStepIndex((i) => {
+          const next = Math.min(recipe.steps.length - 1, i + 1);
+          if (next !== i) setStepDirection(1);
+          return next;
+        });
       }
       if (e.key === 'ArrowLeft') {
-        setStepIndex((i) => Math.max(0, i - 1));
+        setStepIndex((i) => {
+          const next = Math.max(0, i - 1);
+          if (next !== i) setStepDirection(-1);
+          return next;
+        });
       }
     };
     window.addEventListener('keydown', handleKey);
@@ -104,7 +130,7 @@ export function CookModeOverlay({
       window.removeEventListener('keydown', handleKey);
       sentinel?.release().catch(() => {});
     };
-  }, [onClose, recipe.steps.length]);
+  }, [recipe.steps.length]);
 
   const textSizeClass =
     fontScale === 'xl'
@@ -204,20 +230,18 @@ export function CookModeOverlay({
         </div>
       </header>
 
-      {/* Material 3 Expressive Wavy Progress Indicator */}
+      {/* Pure-GPU Material 3 Expressive Wavy Progress Indicator */}
       <div className="flex h-3 w-full items-center bg-[#1D2026] px-4 sm:px-8">
-        <div className="relative flex h-2.5 w-full items-center overflow-hidden rounded-full bg-[#282C35]">
-          <div
-            style={{ width: `${progressPct}%` }}
-            className="m3-wavy-bar transition-[width] duration-500 ease-m3-spatial"
-          />
-        </div>
+        <WavyProgressBar progressPct={progressPct} variant="dark" transitionMs={420} />
       </div>
 
       {/* Main Step Area + Optional Ingredients Drawer */}
       <div className="relative flex flex-1 overflow-hidden">
         <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 sm:px-14">
-          <div key={stepIndex} className="animate-view-enter w-full max-w-3xl">
+          <div
+            key={stepIndex}
+            className={`${stepDirection >= 0 ? 'm3-step-next' : 'm3-step-prev'} w-full max-w-3xl`}
+          >
             <div className="mb-5 flex items-center justify-between">
               <span className="inline-flex items-center rounded-[14px] bg-[#1D2433] px-4 py-1.5 text-xs font-bold tracking-wide text-[#A8C7FA]">
                 Step {stepIndex + 1} of {recipe.steps.length}
@@ -288,7 +312,7 @@ export function CookModeOverlay({
 
         {/* Material 3 Dark Side Sheet: Ingredients */}
         {showIngredients && (
-          <aside className="animate-view-enter absolute inset-y-0 right-0 z-10 w-full max-w-sm overflow-y-auto border-l border-white/10 bg-[#1D2026] p-6 shadow-2xl sm:static">
+          <aside className="m3-sheet-right absolute inset-y-0 right-0 z-10 w-full max-w-sm overflow-y-auto border-l border-white/10 bg-[#1D2026] p-6 shadow-2xl sm:static">
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-white">Ingredients</h3>
@@ -325,7 +349,7 @@ export function CookModeOverlay({
                     <button
                       type="button"
                       onClick={() => onToggleIngredient(line.index)}
-                      className={`m3-btn flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-white/5 ${
+                      className={`m3-btn flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition-[opacity,background-color,transform] duration-200 ease-m3 hover:bg-white/5 active:scale-[0.985] ${
                         checked ? 'line-through opacity-50' : ''
                       }`}
                     >
@@ -362,7 +386,7 @@ export function CookModeOverlay({
       >
         <button
           type="button"
-          onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
+          onClick={() => goToStep(stepIndex - 1)}
           disabled={stepIndex === 0}
           className="m3-btn inline-flex items-center gap-2 rounded-full border border-white/20 px-5 py-3 text-sm font-medium text-white hover:bg-white/10 disabled:opacity-35"
         >
@@ -375,9 +399,9 @@ export function CookModeOverlay({
             <button
               key={idx}
               type="button"
-              onClick={() => setStepIndex(idx)}
+              onClick={() => goToStep(idx)}
               aria-label={`Go to step ${idx + 1}`}
-              className={`h-2.5 rounded-full transition-all duration-300 ease-m3-emphasized ${
+              className={`h-2.5 rounded-full transition-[width,background-color,transform] duration-300 ease-m3-emphasized active:scale-90 ${
                 idx === stepIndex
                   ? 'w-8 bg-[#A8C7FA]'
                   : checkedSteps.has(idx)
@@ -404,7 +428,7 @@ export function CookModeOverlay({
             type="button"
             onClick={() => {
               if (stepIndex < recipe.steps.length - 1) {
-                setStepIndex((i) => i + 1);
+                goToStep(stepIndex + 1);
               } else {
                 onClose();
               }

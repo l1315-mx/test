@@ -37,6 +37,18 @@ export function codesMatch(submitted: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+function extractHostnameFromHostHeader(host: string): string {
+  const trimmed = host.trim();
+  if (trimmed.startsWith('[')) {
+    const endBracket = trimmed.indexOf(']');
+    if (endBracket !== -1) {
+      return trimmed.slice(1, endBracket);
+    }
+  }
+  const colonIdx = trimmed.indexOf(':');
+  return colonIdx === -1 ? trimmed : trimmed.slice(0, colonIdx);
+}
+
 export function getWebAuthnContext(request: Request): {
   origin: string;
   rpID: string;
@@ -45,11 +57,23 @@ export function getWebAuthnContext(request: Request): {
   const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
   const host = forwardedHost || request.headers.get('host') || 'localhost:8080';
   const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
-  const isLocal = host.startsWith('localhost') || host.startsWith('127.0.0.1');
-  const proto = forwardedProto || (isLocal ? 'http' : 'https');
-  const rpID = host.split(':')[0];
+  const rpID = extractHostnameFromHostHeader(host);
+  const isLocal =
+    rpID === 'localhost' || rpID === '127.0.0.1' || rpID === '::1';
+  const proto =
+    process.env.NODE_ENV === 'production' && !isLocal
+      ? 'https'
+      : forwardedProto === 'https' || forwardedProto === 'http'
+        ? forwardedProto
+        : isLocal
+          ? 'http'
+          : 'https';
   const origin = `${proto}://${host}`;
-  return { origin, rpID, isHttps: proto === 'https' };
+  return {
+    origin,
+    rpID,
+    isHttps: proto === 'https' || (process.env.NODE_ENV === 'production' && !isLocal),
+  };
 }
 
 function parseCookieHeader(cookieHeader: string | null, name: string): string | null {
@@ -59,7 +83,11 @@ function parseCookieHeader(cookieHeader: string | null, name: string): string | 
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
     if (key === name) {
-      return decodeURIComponent(part.slice(idx + 1).trim());
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return null;
+      }
     }
   }
   return null;
@@ -89,7 +117,7 @@ export async function createSessionCookie(
   response.cookies.set(SESSION_COOKIE_NAME, rawToken, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isHttps,
+    secure: isHttps || process.env.NODE_ENV === 'production',
     path: '/',
     maxAge: SESSION_TTL_SECONDS,
   });
@@ -112,41 +140,46 @@ export async function revokeSessionCookie(
   response.cookies.set(SESSION_COOKIE_NAME, '', {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isHttps,
+    secure: isHttps || process.env.NODE_ENV === 'production',
     path: '/',
     maxAge: 0,
   });
 }
 
 export async function getSessionMember(request: Request): Promise<SessionContext | null> {
-  const rawToken = parseCookieHeader(request.headers.get('cookie'), SESSION_COOKIE_NAME);
-  if (!rawToken || rawToken.length < 20) return null;
+  try {
+    const rawToken = parseCookieHeader(request.headers.get('cookie'), SESSION_COOKIE_NAME);
+    if (!rawToken || rawToken.length < 20) return null;
 
-  const sessionHash = hashSessionToken(rawToken);
-  const db = getAdminDb();
-  const sessionSnap = await db.collection('sessions').doc(sessionHash).get();
-  if (!sessionSnap.exists) return null;
+    const sessionHash = hashSessionToken(rawToken);
+    const db = getAdminDb();
+    const sessionSnap = await db.collection('sessions').doc(sessionHash).get();
+    if (!sessionSnap.exists) return null;
 
-  const sessionData = sessionSnap.data() as {
-    uid?: string;
-    credentialId?: string;
-    expiresAt?: string;
-  };
-  if (!sessionData.uid || !sessionData.expiresAt) return null;
+    const sessionData = sessionSnap.data() as {
+      uid?: string;
+      credentialId?: string;
+      expiresAt?: string;
+    };
+    if (!sessionData.uid || !sessionData.expiresAt) return null;
 
-  if (Date.parse(sessionData.expiresAt) <= Date.now()) {
-    await db.collection('sessions').doc(sessionHash).delete().catch(() => {});
+    if (Date.parse(sessionData.expiresAt) <= Date.now()) {
+      await db.collection('sessions').doc(sessionHash).delete().catch(() => {});
+      return null;
+    }
+
+    const memberSnap = await db.collection('familyMembers').doc(sessionData.uid).get();
+    if (!memberSnap.exists) return null;
+
+    return {
+      member: memberSnap.data() as FamilyMember,
+      sessionHash,
+      credentialId: sessionData.credentialId || '',
+    };
+  } catch (err) {
+    console.error('getSessionMember error:', err);
     return null;
   }
-
-  const memberSnap = await db.collection('familyMembers').doc(sessionData.uid).get();
-  if (!memberSnap.exists) return null;
-
-  return {
-    member: memberSnap.data() as FamilyMember,
-    sessionHash,
-    credentialId: sessionData.credentialId || '',
-  };
 }
 
 export async function listMemberPasskeys(uid: string): Promise<PasskeyInfo[]> {

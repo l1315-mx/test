@@ -365,18 +365,20 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
           ) : (
             /* Returning Member Sign-In OR New Family Member Join Card */
             <div className="mt-6">
-              {/* Official Material 3 Segmented Button */}
-              <div className="mb-3.5 inline-flex overflow-hidden rounded-full border border-m3-outline-variant bg-white shadow-card">
+              {/* Official Material 3 Expressive Connected Button Group */}
+              <div className="m3-connected-group mb-3.5" role="tablist" aria-label="Sign in or join">
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={tab === 'signin'}
                   onClick={() => {
                     setTab('signin');
                     setError('');
                   }}
-                  className={`m3-btn inline-flex items-center gap-1.5 px-5 py-2 text-sm font-medium ${
+                  className={`m3-connected-btn inline-flex items-center gap-1.5 px-5 py-2 text-sm font-medium ${
                     tab === 'signin'
-                      ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
-                      : 'text-ink-muted hover:text-ink'
+                      ? 'm3-connected-btn-active-tonal m3-pill-select'
+                      : 'text-ink-muted hover:bg-m3-surface-container-high hover:text-ink'
                   }`}
                 >
                   {tab === 'signin' ? (
@@ -388,14 +390,16 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 </button>
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={tab === 'join'}
                   onClick={() => {
                     setTab('join');
                     setError('');
                   }}
-                  className={`m3-btn inline-flex items-center gap-1.5 border-l border-m3-outline-variant px-5 py-2 text-sm font-medium ${
+                  className={`m3-connected-btn inline-flex items-center gap-1.5 px-5 py-2 text-sm font-medium ${
                     tab === 'join'
-                      ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
-                      : 'text-ink-muted hover:text-ink'
+                      ? 'm3-connected-btn-active-tonal m3-pill-select'
+                      : 'text-ink-muted hover:bg-m3-surface-container-high hover:text-ink'
                   }`}
                 >
                   {tab === 'join' ? (
@@ -554,7 +558,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
         <div className="lg:col-span-6">
           <div
             style={{ animationDelay: '90ms' }}
-            className="index-card animate-card-enter overflow-hidden !rounded-[24px] shadow-stack transition-all duration-300 ease-m3-emphasized hover:-translate-y-1 hover:shadow-card-hover"
+            className="index-card m3-card-elevate animate-card-enter overflow-hidden !rounded-[24px] shadow-stack transition-transform duration-300 ease-m3-emphasized hover:-translate-y-1"
           >
             <div className="index-card-header px-6 pb-3.5 pt-5">
               <div className="flex items-center justify-between text-xs text-ink-subtle">
@@ -573,6 +577,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                     <img
                       src="/recipes/pot-pie.jpg"
                       alt="Homemade cast-iron skillet chicken pot pie"
+                      decoding="async"
                       className="h-full w-full object-cover"
                     />
                   </div>

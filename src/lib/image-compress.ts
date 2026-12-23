@@ -43,18 +43,29 @@ export async function compressImageFile(
     let dataUrl = canvas.toDataURL('image/jpeg', quality);
 
     while (dataUrl.length > MAX_DATA_URL_LENGTH && quality > 0.35) {
-      quality -= 0.1;
+      quality = Math.max(0.35, quality - 0.1);
+      dataUrl = canvas.toDataURL('image/jpeg', quality);
+    }
+
+    // Scale down iteratively if image is still dense (e.g. high-contrast scan)
+    let currentWidth = targetWidth;
+    let currentHeight = targetHeight;
+    let shrinkPass = 0;
+    while (dataUrl.length > MAX_DATA_URL_LENGTH && shrinkPass < 5) {
+      shrinkPass += 1;
+      currentWidth = Math.max(1, Math.round(currentWidth * 0.75));
+      currentHeight = Math.max(1, Math.round(currentHeight * 0.75));
+      canvas.width = currentWidth;
+      canvas.height = currentHeight;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, currentWidth, currentHeight);
+      ctx.drawImage(img, 0, 0, currentWidth, currentHeight);
+      quality = Math.max(0.3, quality - 0.05);
       dataUrl = canvas.toDataURL('image/jpeg', quality);
     }
 
     if (dataUrl.length > MAX_DATA_URL_LENGTH) {
-      // Scale down further if image is still very dense (e.g. high-contrast scan)
-      canvas.width = Math.round(targetWidth * 0.72);
-      canvas.height = Math.round(targetHeight * 0.72);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+      throw new Error('This image is too detailed to compress under the upload limit. Try cropping or using a smaller photo.');
     }
 
     return {

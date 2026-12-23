@@ -1,4 +1,4 @@
-const CACHE_NAME = 'klm-recipes-shell-v1';
+const CACHE_NAME = 'klm-recipes-shell-v2';
 
 const PRECACHE_URLS = [
   '/',
@@ -51,12 +51,19 @@ self.addEventListener('fetch', (event) => {
 
   // Navigation requests: Network-first with offline fallback to cached app shell
   if (request.mode === 'navigate') {
+    const isExactRootShell =
+      url.origin === self.location.origin && url.pathname === '/' && !url.search;
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && isExactRootShell) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+            event.waitUntil(
+              caches
+                .open(CACHE_NAME)
+                .then((cache) => cache.put('/', copy))
+                .catch(() => {})
+            );
           }
           return response;
         })
@@ -86,13 +93,20 @@ self.addEventListener('fetch', (event) => {
         const networkFetch = fetch(request)
           .then((response) => {
             if (response.ok || response.type === 'opaque') {
-              cache.put(request, response.clone()).catch(() => {});
+              return cache
+                .put(request, response.clone())
+                .catch(() => {})
+                .then(() => response);
             }
             return response;
           })
-          .catch(() => cached);
+          .catch(() => cached || new Response('Offline', { status: 503 }));
 
-        return cached || networkFetch;
+        if (cached) {
+          event.waitUntil(networkFetch);
+          return cached;
+        }
+        return networkFetch;
       })
     );
   }
