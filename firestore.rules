@@ -1,0 +1,59 @@
+rules_version = '2';
+
+// Assumed Data Model (100% server-managed via Firebase Admin SDK behind verified WebAuthn Passkey sessions):
+// - Collection familyConfig (ID: 'main') -> cookbookName (string <= 80), joinCode (string <= 40), founderUid (string <= 128), createdAt (string <= 40), updatedAt (string <= 40)
+// - Collection familyMembers (ID: uid) -> uid (string <= 128), displayName (string <= 100), photoURL (string <= 500), role ('founder' | 'member'), joinedAt (string <= 40)
+// - Collection passkeys (ID: credentialId) -> id (string), uid (string), publicKeyBase64 (string), counter (number), transports (list), deviceType (string), backedUp (bool), label (string <= 60), createdAt (string), lastUsedAt (string)
+// - Collection webauthnChallenges (ID: challengeId) -> type ('registration' | 'authentication'), challenge (string), expiresAt (string), metadata
+// - Collection sessions (ID: sha256(token)) -> uid (string), credentialId (string), createdAt (string), expiresAt (string)
+// - Collection recipes (ID: auto) -> shared family recipes validated and authored via verified Next.js API routes
+// - Collection cookNotes (ID: auto) -> chronological family cooking notes validated via verified Next.js API routes (author-only deletion enforced server-side)
+// - Collection collections (ID: auto) -> custom recipe-box divider tabs validated via verified Next.js API routes
+// - Collection media (ID: auto) -> compressed dish photos, recipe card scans, and cook note photos validated via verified Next.js API routes
+//
+// Access Matrix:
+// - All collections (familyConfig, familyMembers, passkeys, webauthnChallenges, sessions, recipes, cookNotes, collections, media) -> client get/list/create/update/delete strictly denied (`if false`); all reads and writes are authenticated via HttpOnly Passkey session cookies in server-side API routes using firebase-admin/firestore.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /familyConfig/{configId} {
+      allow read, write: if false;
+    }
+
+    match /familyMembers/{memberId} {
+      allow read, write: if false;
+    }
+
+    match /passkeys/{credentialId} {
+      allow read, write: if false;
+    }
+
+    match /webauthnChallenges/{challengeId} {
+      allow read, write: if false;
+    }
+
+    match /sessions/{sessionHash} {
+      allow read, write: if false;
+    }
+
+    match /recipes/{recipeId} {
+      allow read, write: if false;
+    }
+
+    match /cookNotes/{noteId} {
+      allow read, write: if false;
+    }
+
+    match /collections/{collectionId} {
+      allow read, write: if false;
+    }
+
+    match /media/{mediaId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

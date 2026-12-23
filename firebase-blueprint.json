@@ -1,0 +1,155 @@
+{
+  "entities": {
+    "FamilyConfig": {
+      "title": "Family Cookbook Configuration",
+      "description": "Server-managed settings for the family recipe box, including title and secret join code.",
+      "type": "object",
+      "properties": {
+        "cookbookName": { "type": "string", "maxLength": 80 },
+        "joinCode": { "type": "string", "maxLength": 40 },
+        "founderUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["cookbookName", "joinCode", "founderUid", "createdAt", "updatedAt"]
+    },
+    "FamilyMember": {
+      "title": "Family Member",
+      "description": "Verified family member authorized to view and edit recipe cards.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "pattern": "^(founder|member)$" },
+        "joinedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["uid", "displayName", "role", "joinedAt"]
+    },
+    "Passkey": {
+      "title": "WebAuthn Passkey Credential",
+      "description": "Server-stored WebAuthn public key credential registered to a family member.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 512 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "publicKeyBase64": { "type": "string", "maxLength": 2048 },
+        "counter": { "type": "number" },
+        "transports": { "type": "array" },
+        "deviceType": { "type": "string", "maxLength": 40 },
+        "backedUp": { "type": "boolean" },
+        "label": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "lastUsedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "uid", "publicKeyBase64", "counter", "label", "createdAt", "lastUsedAt"]
+    },
+    "WebAuthnChallenge": {
+      "title": "Short-Lived WebAuthn Challenge",
+      "description": "One-time cryptographic challenge for passkey registration or sign-in (5-minute TTL).",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "pattern": "^(registration|authentication)$" },
+        "challenge": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "expiresAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["type", "challenge", "createdAt", "expiresAt"]
+    },
+    "Session": {
+      "title": "Passkey Session",
+      "description": "SHA-256-hashed HttpOnly session record mapping a signed-in device to a family member.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "credentialId": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "expiresAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["uid", "credentialId", "createdAt", "expiresAt"]
+    },
+    "Recipe": {
+      "title": "Recipe",
+      "description": "A family recipe card with ingredients, steps, source attribution, tags, collections, and linked media.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "sourceName": { "type": "string", "maxLength": 100 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "prepMinutes": { "type": "number" },
+        "cookMinutes": { "type": "number" },
+        "servings": { "type": "number" },
+        "servingsLabel": { "type": "string", "maxLength": 40 },
+        "ingredientsText": { "type": "string", "maxLength": 12000 },
+        "ingredientKeys": { "type": "array" },
+        "steps": { "type": "array" },
+        "tags": { "type": "array" },
+        "collections": { "type": "array" },
+        "heroImageUrl": { "type": "string", "maxLength": 1000 },
+        "heroMediaId": { "type": "string", "maxLength": 100 },
+        "scanMediaIds": { "type": "array" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["title", "ingredientsText", "steps", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "CookNote": {
+      "title": "Cook Note",
+      "description": "A chronological family cooking note or tweak on a recipe, with optional photo.",
+      "type": "object",
+      "properties": {
+        "recipeId": { "type": "string", "maxLength": 128 },
+        "text": { "type": "string", "maxLength": 2000 },
+        "photoMediaId": { "type": "string", "maxLength": 100 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "authorPhotoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["recipeId", "text", "authorId", "authorName", "createdAt"]
+    },
+    "RecipeCollection": {
+      "title": "Recipe Collection",
+      "description": "A custom recipe-box divider tab (e.g., Thanksgiving, Weeknight 30-Min).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 200 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["name", "createdBy", "createdByName", "createdAt"]
+    },
+    "MediaAsset": {
+      "title": "Media Asset",
+      "description": "Compressed uploaded image stored for a recipe hero photo, handwritten card scan, or cook note.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "pattern": "^(hero|scan|note)$" },
+        "dataUrl": { "type": "string", "maxLength": 850000 },
+        "mimeType": { "type": "string", "pattern": "^image/(jpeg|webp|png)$" },
+        "caption": { "type": "string", "maxLength": 140 },
+        "uploadedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["kind", "dataUrl", "mimeType", "uploadedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/familyConfig/{configId}": { "schema": "FamilyConfig", "description": "Server-only recipe box config and join code." },
+    "/familyMembers/{memberId}": { "schema": "FamilyMember", "description": "Server-managed verified family members." },
+    "/passkeys/{credentialId}": { "schema": "Passkey", "description": "Server-managed WebAuthn public keys per member." },
+    "/webauthnChallenges/{challengeId}": { "schema": "WebAuthnChallenge", "description": "One-time WebAuthn registration and authentication challenges." },
+    "/sessions/{sessionHash}": { "schema": "Session", "description": "SHA-256-hashed HttpOnly passkey sessions." },
+    "/recipes/{recipeId}": { "schema": "Recipe", "description": "Shared family recipe cards accessed via verified server APIs." },
+    "/cookNotes/{noteId}": { "schema": "CookNote", "description": "Family cooking notes accessed via verified server APIs." },
+    "/collections/{collectionId}": { "schema": "RecipeCollection", "description": "Custom recipe-box divider tabs accessed via verified server APIs." },
+    "/media/{mediaId}": { "schema": "MediaAsset", "description": "Uploaded dish photos, card scans, and note photos served via verified server APIs." }
+  }
+}
