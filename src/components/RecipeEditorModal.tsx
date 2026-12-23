@@ -1,10 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Camera,
+  Check,
   FileCode,
   FileImage,
+  FolderOpen,
   Globe,
   Loader2,
   PenLine,
@@ -16,6 +18,11 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import {
+  collectDroppedRecipeFiles,
+  scanSelectedRecipeFiles,
+  type FolderScanResult,
+} from '@/lib/html-folder-import';
 import { compressImageFile, type CompressedImage } from '@/lib/image-compress';
 import { extractIngredientKeys, parseIngredientsText } from '@/lib/ingredients';
 import { enqueueOfflineMutation } from '@/lib/offline-store';
@@ -29,6 +36,15 @@ import { MediaImage, primeMediaCache } from './MediaImage';
 
 export type EditorStartMode = 'manual' | 'scan' | 'url' | 'html';
 
+interface BatchImportItemResult {
+  fileName: string;
+  status: 'imported' | 'skipped' | 'error';
+  id?: string;
+  title?: string;
+  collectionName?: string;
+  reason?: string;
+}
+
 interface RecipeEditorModalProps {
   mode: EditorStartMode;
   existingRecipe?: Recipe | null;
@@ -38,6 +54,7 @@ interface RecipeEditorModalProps {
   onClose: () => void;
   onSaved: (recipeId: string) => Promise<void> | void;
   onOfflineSaved: (recipe: Recipe) => void;
+  onBatchImported?: () => Promise<void> | void;
   onDelete?: (recipe: Recipe) => Promise<void> | void;
 }
 
@@ -55,6 +72,7 @@ export function RecipeEditorModal({
   onClose,
   onSaved,
   onOfflineSaved,
+  onBatchImported,
   onDelete,
 }: RecipeEditorModalProps) {
   const [activeTab, setActiveTab] = useState<EditorStartMode>(
@@ -67,6 +85,34 @@ export function RecipeEditorModal({
   const [htmlSourceUrl, setHtmlSourceUrl] = useState('');
   const [importing, setImporting] = useState(false);
   const [importNotice, setImportNotice] = useState('');
+
+  // HTML folder / multi-file batch import state
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const [dragOverHtml, setDragOverHtml] = useState(false);
+  const [scanningFolder, setScanningFolder] = useState(false);
+  const [folderScan, setFolderScan] = useState<FolderScanResult | null>(null);
+  const [createSubfolderCols, setCreateSubfolderCols] = useState(true);
+  const [useRootFolderCol, setUseRootFolderCol] = useState(false);
+  const [batchCollectionIds, setBatchCollectionIds] = useState<string[]>([]);
+  const [batchProgress, setBatchProgress] = useState<{
+    done: number;
+    total: number;
+    currentLabel: string;
+  } | null>(null);
+  const [batchSummary, setBatchSummary] = useState<{
+    importedCount: number;
+    skippedCount: number;
+    createdCollections: string[];
+    results: BatchImportItemResult[];
+  } | null>(null);
+
+  const setFolderInputNode = (node: HTMLInputElement | null) => {
+    folderInputRef.current = node;
+    if (node) {
+      node.setAttribute('webkitdirectory', '');
+      node.setAttribute('directory', '');
+    }
+  };
 
   // Form fields
   const [title, setTitle] = useState(existingRecipe?.title || '');
@@ -252,17 +298,245 @@ export function RecipeEditorModal({
     }
   };
 
-  const handleHtmlFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const processSelectedHtmlEntries = async (
+    entries: Array<{ file: File; relativePath?: string }>,
+    fromFolderPicker: boolean
+  ) => {
     setError('');
+    setBatchSummary(null);
+    if (entries.length === 0) return;
+
+    // Single file picked via regular file picker -> open in manual editor for review
+    if (!fromFolderPicker && entries.length === 1) {
+      const file = entries[0].file;
+      try {
+        const text = await file.text();
+        await runHtmlImport(text, file.name, htmlSourceUrl);
+      } catch {
+        setError('Could not read the selected HTML file.');
+      }
+      return;
+    }
+
+    setScanningFolder(true);
     try {
-      const text = await file.text();
-      await runHtmlImport(text, file.name, htmlSourceUrl);
+      const scanned = await scanSelectedRecipeFiles(entries);
+      if (scanned.htmlFiles.length === 0) {
+        setFolderScan(null);
+        setError('No .html or .htm recipe files were found in that selection.');
+        return;
+      }
+
+      // Single HTML file dropped without folder hierarchy -> open in manual editor for quick review
+      if (!fromFolderPicker && scanned.htmlFiles.length === 1 && !scanned.rootFolderName) {
+        const text = await scanned.htmlFiles[0].file.text();
+        await runHtmlImport(text, scanned.htmlFiles[0].fileName, htmlSourceUrl);
+        return;
+      }
+
+      setFolderScan(scanned);
+      setCreateSubfolderCols(scanned.subfolders.length > 0);
+      setUseRootFolderCol(scanned.subfolders.length === 0 && Boolean(scanned.rootFolderName));
     } catch {
-      setError('Could not read the selected HTML file.');
+      setError('Could not read the selected folder.');
     } finally {
-      e.target.value = '';
+      setScanningFolder(false);
+    }
+  };
+
+  const handleHtmlFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    await processSelectedHtmlEntries(
+      files.map((file) => ({ file })),
+      false
+    );
+  };
+
+  const handleHtmlFolderUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    await processSelectedHtmlEntries(
+      files.map((file) => ({ file })),
+      true
+    );
+  };
+
+  const handleHtmlDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragOverHtml(false);
+    if (importing || scanningFolder) return;
+    setError('');
+    setScanningFolder(true);
+    try {
+      const dropped = await collectDroppedRecipeFiles(e.dataTransfer);
+      setScanningFolder(false);
+      await processSelectedHtmlEntries(dropped, dropped.length > 1);
+    } catch {
+      setScanningFolder(false);
+      setError('Could not read the dropped folder or files.');
+    }
+  };
+
+  const handleRemoveQueuedFile = (id: string) => {
+    setFolderScan((prev) => {
+      if (!prev) return null;
+      const nextFiles = prev.htmlFiles.filter((f) => f.id !== id);
+      if (nextFiles.length === 0) return null;
+      const nextSubfolders = Array.from(
+        new Set(nextFiles.map((f) => f.subfolderName).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b));
+      const nextImageCount = nextFiles.filter((f) => Boolean(f.matchedImageFile)).length;
+      return {
+        ...prev,
+        htmlFiles: nextFiles,
+        subfolders: nextSubfolders,
+        matchedImageCount: nextImageCount,
+      };
+    });
+  };
+
+  const toggleBatchCollection = (id: string) => {
+    setBatchCollectionIds((prev) =>
+      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
+    );
+  };
+
+  const handleRunBatchHtmlImport = async () => {
+    if (!folderScan || folderScan.htmlFiles.length === 0) return;
+    if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setError('HTML folder import requires an internet connection.');
+      return;
+    }
+
+    setError('');
+    setImporting(true);
+    setBatchSummary(null);
+
+    const files = folderScan.htmlFiles;
+    const total = files.length;
+    const CHUNK_SIZE = 5;
+    let done = 0;
+    let totalImported = 0;
+    let totalSkipped = 0;
+    const allResults: BatchImportItemResult[] = [];
+    const createdColNames = new Set<string>();
+
+    try {
+      for (let start = 0; start < total; start += CHUNK_SIZE) {
+        const chunk = files.slice(start, start + CHUNK_SIZE);
+        const batchPayloadItems: Array<{
+          html: string;
+          fileName: string;
+          subfolderName: string;
+          heroMediaId: string;
+        }> = [];
+
+        for (const item of chunk) {
+          setBatchProgress({
+            done,
+            total,
+            currentLabel: `Reading ${item.fileName}…`,
+          });
+
+          let htmlText = '';
+          try {
+            htmlText = await item.file.text();
+          } catch {
+            allResults.push({
+              fileName: item.fileName,
+              status: 'error',
+              reason: 'Could not read file from disk.',
+            });
+            totalSkipped += 1;
+            done += 1;
+            continue;
+          }
+
+          let uploadedHeroId = '';
+          if (item.matchedImageFile) {
+            try {
+              setBatchProgress({
+                done,
+                total,
+                currentLabel: `Uploading photo for ${item.fileName}…`,
+              });
+              const compressed = await compressImageFile(item.matchedImageFile, 'hero');
+              uploadedHeroId = await uploadMedia('hero', compressed);
+            } catch {
+              // Non-fatal: still import the recipe text even if local image fails
+            }
+          }
+
+          batchPayloadItems.push({
+            html: htmlText,
+            fileName: item.fileName,
+            subfolderName: item.subfolderName,
+            heroMediaId: uploadedHeroId,
+          });
+        }
+
+        if (batchPayloadItems.length === 0) continue;
+
+        setBatchProgress({
+          done,
+          total,
+          currentLabel: `Importing ${Math.min(start + chunk.length, total)} of ${total} recipe cards…`,
+        });
+
+        const res = await fetch('/api/recipes/import-html-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: batchPayloadItems,
+            collectionIds: batchCollectionIds,
+            createSubfolderCollections: createSubfolderCols,
+            folderCollectionName:
+              useRootFolderCol && folderScan.rootFolderName ? folderScan.rootFolderName : '',
+          }),
+        });
+
+        const data = (await res.json()) as {
+          results?: BatchImportItemResult[];
+          importedCount?: number;
+          skippedCount?: number;
+          createdCollections?: Array<{ id: string; name: string }>;
+          error?: string;
+        };
+
+        if (!res.ok) {
+          throw new Error(data.error || 'Batch HTML import failed.');
+        }
+
+        totalImported += data.importedCount || 0;
+        totalSkipped += data.skippedCount || 0;
+        if (Array.isArray(data.results)) allResults.push(...data.results);
+        if (Array.isArray(data.createdCollections)) {
+          data.createdCollections.forEach((c) => createdColNames.add(c.name));
+        }
+
+        done = Math.min(total, start + chunk.length);
+        setBatchProgress({
+          done,
+          total,
+          currentLabel: `Imported ${totalImported} of ${total}…`,
+        });
+      }
+
+      setBatchSummary({
+        importedCount: totalImported,
+        skippedCount: totalSkipped,
+        createdCollections: Array.from(createdColNames),
+        results: allResults,
+      });
+      setFolderScan(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not complete HTML folder import.');
+    } finally {
+      setImporting(false);
+      setBatchProgress(null);
     }
   };
 
@@ -653,94 +927,402 @@ export function RecipeEditorModal({
           </div>
         )}
 
-        {/* HTML File & Raw Markup Import Panel */}
+        {/* HTML Folder, File(s) & Raw Markup Import Panel */}
         {activeTab === 'html' && (
           <div className="index-card-ruled animate-view-enter overflow-y-auto p-6 sm:p-8">
-            <h3 className="font-serif text-xl font-medium text-ink">
-              Import from an HTML file or raw HTML
+            <h3 className="text-xl font-semibold tracking-tight text-ink">
+              Import HTML files or a folder of recipes
             </h3>
             <p className="mt-1 text-sm text-ink-muted">
-              Upload a saved webpage (<code className="font-mono text-xs">.html</code> /{' '}
-              <code className="font-mono text-xs">.htm</code>), cookbook export, or paste HTML
-              markup below. Extracts JSON-LD, Microdata, or standard ingredient and step lists.
+              Choose an entire folder of saved recipe webpages (
+              <code className="font-mono text-xs">.html</code> /{' '}
+              <code className="font-mono text-xs">.htm</code>), select multiple HTML files, drag
+              and drop a folder below, or paste raw HTML. Subfolders can automatically become
+              recipe collections.
             </p>
 
-            {/* Upload .html/.htm file */}
-            <div className="mt-5 rounded-2xl border-2 border-dashed border-paper-border bg-card-ivory/95 p-5 text-center">
-              <FileCode className="mx-auto h-8 w-8 text-herb" />
-              <p className="mt-2 text-sm font-medium text-ink">
-                Choose a saved recipe webpage or HTML export
-              </p>
-              <label className="m3-btn mt-3 inline-flex cursor-pointer items-center gap-2 rounded-full bg-herb px-5 py-2.5 text-xs font-semibold text-white shadow-card hover:bg-herb-hover">
-                {importing ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Parsing HTML…
-                  </>
-                ) : (
-                  <>
-                    <Upload className="h-4 w-4" />
-                    Upload .html / .htm File
-                  </>
-                )}
-                <input
-                  type="file"
-                  accept=".html,.htm,text/html"
-                  disabled={importing}
-                  onChange={handleHtmlFileUpload}
-                  className="hidden"
-                />
-              </label>
-            </div>
+            {/* Batch Import Completion Summary */}
+            {batchSummary && (
+              <div className="animate-card-enter mt-5 rounded-3xl border border-herb/30 bg-white p-5 shadow-card">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-3 py-1 text-xs font-semibold text-herb">
+                        <Check className="h-3.5 w-3.5" />
+                        {batchSummary.importedCount}{' '}
+                        {batchSummary.importedCount === 1 ? 'recipe' : 'recipes'} imported
+                      </span>
+                      {batchSummary.skippedCount > 0 && (
+                        <span className="inline-flex items-center rounded-full bg-m3-surface-container-high px-3 py-1 text-xs font-medium text-ink-muted">
+                          {batchSummary.skippedCount} skipped
+                        </span>
+                      )}
+                    </div>
+                    {batchSummary.createdCollections.length > 0 && (
+                      <p className="mt-2 text-xs text-ink-muted">
+                        Created collections:{' '}
+                        <span className="font-medium text-ink">
+                          {batchSummary.createdCollections.join(', ')}
+                        </span>
+                      </p>
+                    )}
+                  </div>
 
-            {/* Or Paste Raw HTML */}
-            <form onSubmit={handleHtmlPasteSubmit} className="mt-6 space-y-3">
-              <div>
-                <label className="block font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink-muted">
-                  Or Paste Raw HTML Markup
-                </label>
-                <textarea
-                  rows={6}
-                  value={rawHtmlInput}
-                  onChange={(e) => setRawHtmlInput(e.target.value)}
-                  placeholder="Paste full page source (<html>...) or a recipe HTML snippet (<h1>...</h1><ul>...</ul><ol>...</ol>)"
-                  className="mt-1.5 w-full rounded-xl border border-paper-border bg-white px-3.5 py-2.5 font-mono text-xs leading-relaxed text-ink placeholder:text-ink-subtle"
-                />
-              </div>
-
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <div className="flex-1">
-                  <label className="block font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-ink-muted">
-                    Original Source URL (optional)
-                  </label>
-                  <input
-                    type="url"
-                    value={htmlSourceUrl}
-                    onChange={(e) => setHtmlSourceUrl(e.target.value)}
-                    placeholder="https://... (auto-detected from HTML if present)"
-                    className="mt-1 w-full rounded-xl border border-paper-border bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
-                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBatchSummary(null)}
+                      className="m3-btn rounded-full border border-m3-outline-variant bg-white px-4 py-2 text-xs font-semibold text-ink hover:bg-m3-surface-container-high"
+                    >
+                      Import Another Folder
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onBatchImported) {
+                          onBatchImported();
+                        } else {
+                          onClose();
+                        }
+                      }}
+                      className="m3-btn rounded-full bg-m3-primary px-5 py-2 text-xs font-semibold text-white shadow-card hover:bg-m3-primary-hover"
+                    >
+                      Done — View Recipe Box
+                    </button>
+                  </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={importing || !rawHtmlInput.trim()}
-                  className="m3-btn inline-flex items-center justify-center gap-2 rounded-full bg-terracotta px-6 py-2.5 text-xs font-semibold text-white shadow-card hover:bg-terracotta-hover disabled:opacity-50"
-                >
-                  {importing ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Parsing…
-                    </>
-                  ) : (
-                    <>
-                      <FileCode className="h-4 w-4" />
-                      Parse HTML into Card
-                    </>
-                  )}
-                </button>
+                {batchSummary.results.some((r) => r.status !== 'imported') && (
+                  <details className="mt-3 border-t border-paper-border pt-3 text-xs">
+                    <summary className="cursor-pointer font-medium text-ink-muted hover:text-ink">
+                      View skipped files (
+                      {batchSummary.results.filter((r) => r.status !== 'imported').length})
+                    </summary>
+                    <ul className="mt-2 max-h-36 space-y-1 overflow-y-auto text-ink-muted">
+                      {batchSummary.results
+                        .filter((r) => r.status !== 'imported')
+                        .map((r, i) => (
+                          <li key={`${r.fileName}-${i}`} className="flex justify-between gap-2">
+                            <span className="truncate font-mono">{r.fileName}</span>
+                            <span className="shrink-0 text-ink-subtle">{r.reason}</span>
+                          </li>
+                        ))}
+                    </ul>
+                  </details>
+                )}
               </div>
-            </form>
+            )}
+
+            {/* Live Batch Progress Bar */}
+            {batchProgress && (
+              <div className="animate-card-enter mt-5 rounded-3xl border border-paper-border bg-white p-5 shadow-card">
+                <div className="flex items-center justify-between gap-3 text-sm font-medium text-ink">
+                  <span className="flex items-center gap-2 truncate">
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin text-m3-primary" />
+                    <span className="truncate">{batchProgress.currentLabel}</span>
+                  </span>
+                  <span className="shrink-0 font-mono text-xs text-m3-primary">
+                    {batchProgress.done} / {batchProgress.total}
+                  </span>
+                </div>
+                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-m3-primary-container">
+                  <div
+                    style={{
+                      width: `${Math.max(
+                        6,
+                        Math.round((batchProgress.done / Math.max(1, batchProgress.total)) * 100)
+                      )}%`,
+                    }}
+                    className="h-full rounded-full bg-m3-primary transition-[width] duration-300 ease-m3"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Folder / Multi-File Batch Queue Review Card */}
+            {folderScan && !batchProgress && (
+              <div className="animate-card-enter mt-5 rounded-3xl border border-m3-primary/25 bg-white p-5 shadow-card">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-m3-primary-container px-3 py-1 text-xs font-semibold text-m3-on-primary-container">
+                        <FolderOpen className="h-3.5 w-3.5 text-m3-primary" />
+                        {folderScan.htmlFiles.length}{' '}
+                        {folderScan.htmlFiles.length === 1 ? 'HTML recipe' : 'HTML recipes'} ready
+                      </span>
+                      {folderScan.matchedImageCount > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-2.5 py-1 text-xs font-medium text-herb">
+                          <FileImage className="h-3.5 w-3.5" />
+                          {folderScan.matchedImageCount} local{' '}
+                          {folderScan.matchedImageCount === 1 ? 'photo' : 'photos'} matched
+                        </span>
+                      )}
+                    </div>
+                    {folderScan.rootFolderName && (
+                      <p className="mt-1.5 text-xs text-ink-muted">
+                        Folder: <strong className="text-ink">{folderScan.rootFolderName}</strong>
+                        {folderScan.ignoredCount > 0
+                          ? ` · ignored ${folderScan.ignoredCount} non-HTML asset files`
+                          : ''}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setFolderScan(null)}
+                    className="m3-btn rounded-full px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-m3-surface-container-high hover:text-ink"
+                  >
+                    Clear
+                  </button>
+                </div>
+
+                {/* Folder-to-Collection Mapping Options */}
+                <div className="mt-4 space-y-2.5 rounded-2xl bg-m3-surface-container p-3.5">
+                  {folderScan.subfolders.length > 0 && (
+                    <label className="flex cursor-pointer items-start gap-2.5 text-xs text-ink">
+                      <input
+                        type="checkbox"
+                        checked={createSubfolderCols}
+                        onChange={(e) => setCreateSubfolderCols(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded accent-m3-primary"
+                      />
+                      <span>
+                        <strong className="block font-semibold">
+                          Organize subfolders into collections ({folderScan.subfolders.length})
+                        </strong>
+                        <span className="mt-1 flex flex-wrap gap-1.5">
+                          {folderScan.subfolders.slice(0, 8).map((sub) => (
+                            <span
+                              key={sub}
+                              className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-ink-muted shadow-sm"
+                            >
+                              {sub}
+                            </span>
+                          ))}
+                          {folderScan.subfolders.length > 8 && (
+                            <span className="text-[11px] text-ink-subtle">
+                              +{folderScan.subfolders.length - 8} more
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                    </label>
+                  )}
+
+                  {folderScan.rootFolderName && (
+                    <label className="flex cursor-pointer items-center gap-2.5 text-xs text-ink">
+                      <input
+                        type="checkbox"
+                        checked={useRootFolderCol}
+                        onChange={(e) => setUseRootFolderCol(e.target.checked)}
+                        className="h-4 w-4 rounded accent-m3-primary"
+                      />
+                      <span>
+                        Tag all imported cards into collection{' '}
+                        <strong className="font-semibold">&ldquo;{folderScan.rootFolderName}&rdquo;</strong>
+                      </span>
+                    </label>
+                  )}
+
+                  {collections.length > 0 && (
+                    <div className="pt-1">
+                      <span className="block text-[11px] font-medium text-ink-muted">
+                        Also add to existing collections (optional):
+                      </span>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {collections.map((col) => {
+                          const active = batchCollectionIds.includes(col.id);
+                          return (
+                            <button
+                              key={col.id}
+                              type="button"
+                              onClick={() => toggleBatchCollection(col.id)}
+                              className={`m3-btn inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                                active
+                                  ? 'border-transparent bg-m3-secondary-container text-m3-on-secondary-container'
+                                  : 'border-m3-outline-variant bg-white text-ink-muted hover:text-ink'
+                              }`}
+                            >
+                              {active && <Check className="h-3 w-3" />}
+                              {col.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Scrollable File List Preview */}
+                <ul className="mt-3 max-h-44 divide-y divide-paper-border overflow-y-auto rounded-2xl border border-paper-border bg-white text-xs">
+                  {folderScan.htmlFiles.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 px-3.5 py-2"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <FileCode className="h-3.5 w-3.5 shrink-0 text-m3-primary" />
+                        <span className="truncate font-medium text-ink">{item.fileName}</span>
+                        {item.subfolderName && (
+                          <span className="shrink-0 rounded-md bg-m3-surface-container px-2 py-0.5 text-[11px] text-ink-muted">
+                            {item.subfolderName}
+                          </span>
+                        )}
+                        {item.matchedImageFile && (
+                          <span className="shrink-0 rounded-md bg-herb-soft px-1.5 py-0.5 text-[10px] font-medium text-herb">
+                            photo
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveQueuedFile(item.id)}
+                        aria-label={`Remove ${item.fileName}`}
+                        className="m3-btn shrink-0 rounded-full p-1 text-ink-subtle hover:bg-m3-error-container hover:text-m3-error"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="mt-4 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRunBatchHtmlImport}
+                    disabled={importing}
+                    className="m3-btn inline-flex items-center gap-2 rounded-full bg-m3-primary px-6 py-2.5 text-sm font-semibold text-white shadow-card hover:bg-m3-primary-hover hover:shadow-card-hover disabled:opacity-50"
+                  >
+                    <Upload className="h-4 w-4" />
+                    Import {folderScan.htmlFiles.length}{' '}
+                    {folderScan.htmlFiles.length === 1 ? 'Recipe Card' : 'Recipe Cards'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Drag-and-Drop Folder & File Picker Zone */}
+            {!folderScan && !batchProgress && (
+              <>
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOverHtml(true);
+                  }}
+                  onDragLeave={() => setDragOverHtml(false)}
+                  onDrop={handleHtmlDrop}
+                  className={`mt-5 rounded-3xl border-2 border-dashed p-6 text-center transition-colors duration-200 ${
+                    dragOverHtml
+                      ? 'border-m3-primary bg-m3-primary-container/40'
+                      : 'border-m3-outline-variant bg-white/95'
+                  }`}
+                >
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-m3-primary-container text-m3-primary">
+                    {scanningFolder ? (
+                      <Loader2 className="h-6 w-6 animate-spin" />
+                    ) : (
+                      <FolderOpen className="h-6 w-6" />
+                    )}
+                  </div>
+                  <p className="mt-3 text-sm font-semibold text-ink">
+                    {scanningFolder
+                      ? 'Scanning folder for HTML recipes…'
+                      : 'Drop a folder of HTML recipes here, or choose below'}
+                  </p>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    Supports nested subfolders and local recipe photos alongside your{' '}
+                    <code className="font-mono">.html</code> files.
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                    <label className="m3-btn inline-flex cursor-pointer items-center gap-2 rounded-full bg-m3-primary px-5 py-2.5 text-xs font-semibold text-white shadow-card hover:bg-m3-primary-hover">
+                      <FolderOpen className="h-4 w-4" />
+                      Choose Folder
+                      <input
+                        ref={setFolderInputNode}
+                        type="file"
+                        multiple
+                        disabled={importing || scanningFolder}
+                        onChange={handleHtmlFolderUpload}
+                        className="hidden"
+                      />
+                    </label>
+
+                    <label className="m3-btn inline-flex cursor-pointer items-center gap-2 rounded-full bg-m3-secondary-container px-5 py-2.5 text-xs font-semibold text-m3-on-secondary-container">
+                      {importing ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Parsing HTML…
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="h-4 w-4" />
+                          Choose HTML File(s)
+                        </>
+                      )}
+                      <input
+                        type="file"
+                        accept=".html,.htm,text/html"
+                        multiple
+                        disabled={importing || scanningFolder}
+                        onChange={handleHtmlFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Or Paste Raw HTML */}
+                <form onSubmit={handleHtmlPasteSubmit} className="mt-6 space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-ink-muted">
+                      Or paste raw HTML markup
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={rawHtmlInput}
+                      onChange={(e) => setRawHtmlInput(e.target.value)}
+                      placeholder="Paste full page source (<html>...) or a recipe HTML snippet (<h1>...</h1><ul>...</ul><ol>...</ol>)"
+                      className="m3-input mt-1.5 w-full px-3.5 py-2.5 font-mono text-xs leading-relaxed text-ink placeholder:text-ink-subtle"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <div className="flex-1">
+                      <label className="block text-xs font-medium text-ink-muted">
+                        Original Source URL (optional)
+                      </label>
+                      <input
+                        type="url"
+                        value={htmlSourceUrl}
+                        onChange={(e) => setHtmlSourceUrl(e.target.value)}
+                        placeholder="https://... (auto-detected from HTML if present)"
+                        className="m3-input mt-1 w-full px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={importing || !rawHtmlInput.trim()}
+                      className="m3-btn inline-flex items-center justify-center gap-2 rounded-full bg-m3-primary px-6 py-2.5 text-xs font-semibold text-white shadow-card hover:bg-m3-primary-hover disabled:opacity-50"
+                    >
+                      {importing ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Parsing…
+                        </>
+                      ) : (
+                        <>
+                          <FileCode className="h-4 w-4" />
+                          Parse HTML into Card
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
 
             {error && (
               <p role="alert" className="mt-4 text-sm font-medium text-m3-error">

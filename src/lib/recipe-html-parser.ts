@@ -387,6 +387,12 @@ export function parseRecipeFromHtml(
     );
   }
   if (heuristicIngredients.length === 0) {
+    heuristicIngredients = collectListItems(
+      $,
+      '[class*="ingredient" i] p, [id*="ingredient" i] p, [class*="ingredient" i] .line'
+    );
+  }
+  if (heuristicIngredients.length === 0) {
     // Fallback to the first unordered list in a plain recipe HTML snippet
     const firstUl = $('ul').first().find('li');
     if (firstUl.length >= 2) {
@@ -405,6 +411,12 @@ export function parseRecipeFromHtml(
     heuristicSteps = collectListItems(
       $,
       '[class*="instruction" i] li, [class*="direction" i] li, [class*="method" i] li, [id*="instruction" i] li, [id*="direction" i] li'
+    );
+  }
+  if (heuristicSteps.length === 0) {
+    heuristicSteps = collectListItems(
+      $,
+      '[class*="instruction" i] p, [class*="direction" i] p, [class*="method" i] p, [id*="instruction" i] p, [id*="direction" i] p, [class*="direction" i] .line'
     );
   }
   if (heuristicSteps.length === 0) {

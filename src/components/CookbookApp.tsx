@@ -559,7 +559,7 @@ export function CookbookApp() {
             <button
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'html', recipe: null })}
-              title="Import from an HTML file or pasted HTML"
+              title="Import a folder of HTML recipes, HTML file(s), or pasted HTML"
               className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-medium text-ink shadow-card hover:bg-m3-surface-container-high"
             >
               <FileCode className="h-4 w-4 text-herb" />
@@ -1035,6 +1035,11 @@ export function CookbookApp() {
             setSelectedRecipeId(savedId);
           }}
           onOfflineSaved={handleOfflineRecipeSaved}
+          onBatchImported={async () => {
+            setEditorState({ open: false, mode: 'manual', recipe: null });
+            setSelectedRecipeId(null);
+            await loadCookbookData();
+          }}
           onDelete={
             editorState.recipe
               ? async (r) => {
