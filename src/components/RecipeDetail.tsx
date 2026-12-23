@@ -14,6 +14,7 @@ import {
   MessageSquarePlus,
   Minus,
   Pencil,
+  PlayCircle,
   Plus,
   Printer,
   RotateCw,
@@ -32,6 +33,7 @@ import { formatCookDate, getRecipeCookSummary, RATING_LABELS } from '@/lib/cook-
 import { compressImageFile } from '@/lib/image-compress';
 import { formatScaledIngredient, parseIngredientsText } from '@/lib/ingredients';
 import { enqueueOfflineMutation } from '@/lib/offline-store';
+import { detectSocialPlatform } from '@/lib/social-recipe-parser';
 import { buildStepIngredientMatcher } from '@/lib/step-ingredients';
 import type { CookNote, FamilyMember, Recipe, RecipeCollection } from '@/lib/types';
 import { CookModeOverlay } from './CookModeOverlay';
@@ -76,6 +78,7 @@ export function RecipeDetail({
   const [checkedIngredients, setCheckedIngredients] = useState<Set<number>>(new Set());
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [showInlineAmounts, setShowInlineAmounts] = useState(true);
+  const [showVideoPlayer, setShowVideoPlayer] = useState(false);
   const [cookModeOpen, setCookModeOpen] = useState(false);
 
   const [scansModalOpen, setScansModalOpen] = useState(false);
@@ -107,6 +110,10 @@ export function RecipeDetail({
     [recipe.ingredientsText, scale]
   );
   const cookSummary = useMemo(() => getRecipeCookSummary(notes), [notes]);
+  const socialPlatform = useMemo(
+    () => (recipe.sourceUrl ? detectSocialPlatform(recipe.sourceUrl) : null),
+    [recipe.sourceUrl]
+  );
   const totalMinutes = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
   const recipeCollections = collections.filter((c) => recipe.collections.includes(c.id));
 
@@ -414,8 +421,32 @@ export function RecipeDetail({
                       rel="noopener noreferrer"
                       className="no-print m3-btn inline-flex items-center gap-1 rounded-full border border-m3-outline-variant px-3 py-1 text-ink-muted hover:text-m3-primary"
                     >
-                      Original Source <ExternalLink className="h-3 w-3" />
+                      {socialPlatform ? (
+                        <>
+                          <PlayCircle className="h-3.5 w-3.5 text-m3-primary" />
+                          {socialPlatform.actionLabel}
+                        </>
+                      ) : (
+                        <>
+                          Original Source <ExternalLink className="h-3 w-3" />
+                        </>
+                      )}
                     </a>
+                  )}
+                  {socialPlatform?.embedUrl && !isOffline && (
+                    <button
+                      type="button"
+                      onClick={() => setShowVideoPlayer((v) => !v)}
+                      aria-expanded={showVideoPlayer}
+                      className={`no-print m3-btn inline-flex items-center gap-1 rounded-full px-3 py-1 font-medium ${
+                        showVideoPlayer
+                          ? 'bg-m3-primary text-white shadow-sm'
+                          : 'bg-m3-secondary-container text-m3-on-secondary-container hover:brightness-95'
+                      }`}
+                    >
+                      <PlayCircle className="h-3.5 w-3.5" />
+                      {showVideoPlayer ? 'Hide Video' : 'Watch Video'}
+                    </button>
                   )}
                 </div>
 
@@ -502,6 +533,21 @@ export function RecipeDetail({
               </div>
             )}
           </div>
+
+          {/* Collapsible Privacy-Enhanced Video Player for YouTube / Shorts Recipes */}
+          {showVideoPlayer && socialPlatform?.embedUrl && !isOffline && (
+            <div className="no-print animate-view-enter mt-5 overflow-hidden rounded-2xl border border-paper-border bg-[#111318] shadow-card">
+              <div className="aspect-video w-full">
+                <iframe
+                  src={socialPlatform.embedUrl}
+                  title={`Recipe video for ${recipe.title}`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  className="h-full w-full border-0"
+                />
+              </div>
+            </div>
+          )}
         </header>
 
         {/* Pale-Blue Ruled Two-Column Recipe Card Body */}

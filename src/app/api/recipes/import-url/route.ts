@@ -1,34 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getSessionMember } from '@/lib/passkey-session';
 import { parseRecipeFromHtml } from '@/lib/recipe-html-parser';
+import { importRecipeFromSocialOrVideo, isBlockedHostname } from '@/lib/social-importer';
+import { detectSocialPlatform } from '@/lib/social-recipe-parser';
 import type { ImportedRecipeDraft } from '@/lib/types';
-
-function isBlockedHostname(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
-  if (
-    lower === 'localhost' ||
-    lower === '::1' ||
-    lower.endsWith('.local') ||
-    lower.endsWith('.internal')
-  ) {
-    return true;
-  }
-  const ipv4 = lower.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-  if (ipv4) {
-    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-    if (
-      a === 10 ||
-      a === 127 ||
-      a === 0 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
 
 export async function POST(request: Request) {
   const session = await getSessionMember(request);
@@ -49,6 +24,16 @@ export async function POST(request: Request) {
     }
   } catch {
     return NextResponse.json({ error: 'Please enter a valid recipe URL.' }, { status: 400 });
+  }
+
+  // Automatically use the smart social/video importer when a social media or video link is pasted
+  if (detectSocialPlatform(parsedUrl.toString())) {
+    try {
+      const socialDraft = await importRecipeFromSocialOrVideo({ url: parsedUrl.toString() });
+      return NextResponse.json(socialDraft);
+    } catch (err) {
+      console.error('Social URL fallback error:', err);
+    }
   }
 
   const fallbackDraft = (warning: string): ImportedRecipeDraft => ({

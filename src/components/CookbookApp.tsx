@@ -22,6 +22,7 @@ import {
   Star,
   Users,
   Utensils,
+  Video,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -33,6 +34,7 @@ import {
   saveOfflineSnapshot,
   syncOfflineMutations,
 } from '@/lib/offline-store';
+import { extractFirstUrlFromText } from '@/lib/social-recipe-parser';
 import { playTimerChime } from '@/lib/timers';
 import type {
   ActiveTimer,
@@ -73,6 +75,8 @@ export function CookbookApp() {
     open: boolean;
     mode: EditorStartMode;
     recipe: Recipe | null;
+    initialSocialUrl?: string;
+    initialSocialText?: string;
   }>({ open: false, mode: 'manual', recipe: null });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -281,6 +285,39 @@ export function CookbookApp() {
       window.removeEventListener('focus', handleReconnectOrFocus);
     };
   }, [familyStatus?.isMember, loadCookbookData]);
+
+  // Open Social/Video importer automatically when shared into the PWA via Share Sheet
+  useEffect(() => {
+    if (!familyStatus?.isMember || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const shareUrl = params.get('share_url')?.trim() || '';
+    const shareText = params.get('share_text')?.trim() || '';
+    const shareTitle = params.get('share_title')?.trim() || '';
+    if (!shareUrl && !shareText && !shareTitle) return;
+
+    const resolvedUrl = shareUrl || extractFirstUrlFromText(shareText);
+    const remainingText = [shareTitle, shareText]
+      .filter(Boolean)
+      .join('\n')
+      .replace(resolvedUrl, '')
+      .trim();
+
+    setSelectedRecipeId(null);
+    setEditorState({
+      open: true,
+      mode: 'social',
+      recipe: null,
+      initialSocialUrl: resolvedUrl,
+      initialSocialText: remainingText,
+    });
+
+    params.delete('share_url');
+    params.delete('share_text');
+    params.delete('share_title');
+    const nextSearch = params.toString();
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+  }, [familyStatus?.isMember]);
 
   // Countdown tick for active kitchen timers
   useEffect(() => {
@@ -618,6 +655,16 @@ export function CookbookApp() {
             >
               <Globe className="h-4 w-4 text-m3-primary" />
               <span>URL</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEditorState({ open: true, mode: 'social', recipe: null })}
+              title="Import from YouTube, TikTok, Instagram, Facebook, Pinterest, Reddit, or pasted caption"
+              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-medium text-ink shadow-card hover:bg-m3-surface-container-high"
+            >
+              <Video className="h-4 w-4 text-m3-primary" />
+              <span>Social</span>
             </button>
 
             <button
@@ -1302,6 +1349,8 @@ export function CookbookApp() {
         <RecipeEditorModal
           mode={editorState.mode}
           existingRecipe={editorState.recipe}
+          initialSocialUrl={editorState.initialSocialUrl}
+          initialSocialText={editorState.initialSocialText}
           collections={collections}
           currentMember={currentMember}
           isOffline={isOffline}

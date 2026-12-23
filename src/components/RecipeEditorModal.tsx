@@ -14,6 +14,7 @@ import {
   RotateCw,
   Trash2,
   Upload,
+  Video,
   X,
   ZoomIn,
   ZoomOut,
@@ -26,6 +27,10 @@ import {
 import { compressImageFile, type CompressedImage } from '@/lib/image-compress';
 import { extractIngredientKeys, parseIngredientsText } from '@/lib/ingredients';
 import { enqueueOfflineMutation } from '@/lib/offline-store';
+import {
+  detectSocialPlatform,
+  parseRecipeFromSocialText,
+} from '@/lib/social-recipe-parser';
 import type {
   FamilyMember,
   ImportedRecipeDraft,
@@ -34,7 +39,7 @@ import type {
 } from '@/lib/types';
 import { MediaImage, primeMediaCache } from './MediaImage';
 
-export type EditorStartMode = 'manual' | 'scan' | 'url' | 'html';
+export type EditorStartMode = 'manual' | 'scan' | 'url' | 'html' | 'social';
 
 interface BatchImportItemResult {
   fileName: string;
@@ -48,6 +53,8 @@ interface BatchImportItemResult {
 interface RecipeEditorModalProps {
   mode: EditorStartMode;
   existingRecipe?: Recipe | null;
+  initialSocialUrl?: string;
+  initialSocialText?: string;
   collections: RecipeCollection[];
   currentMember: FamilyMember;
   isOffline?: boolean;
@@ -66,6 +73,8 @@ interface PendingScan {
 export function RecipeEditorModal({
   mode,
   existingRecipe,
+  initialSocialUrl = '',
+  initialSocialText = '',
   collections,
   currentMember,
   isOffline = false,
@@ -79,8 +88,10 @@ export function RecipeEditorModal({
     existingRecipe ? 'manual' : mode
   );
 
-  // URL & HTML import state
+  // URL, Social & HTML import state
   const [importUrl, setImportUrl] = useState('');
+  const [socialUrl, setSocialUrl] = useState(initialSocialUrl);
+  const [socialCaptionText, setSocialCaptionText] = useState(initialSocialText);
   const [rawHtmlInput, setRawHtmlInput] = useState('');
   const [htmlSourceUrl, setHtmlSourceUrl] = useState('');
   const [importing, setImporting] = useState(false);
@@ -253,6 +264,66 @@ export function RecipeEditorModal({
       applyImportedDraft(data, 'Imported from URL—review and tweak anything before saving.');
     } catch {
       setError('Network error while importing recipe URL.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const detectedSocialPlatform = useMemo(
+    () => (socialUrl.trim() ? detectSocialPlatform(socialUrl.trim()) : null),
+    [socialUrl]
+  );
+
+  const handleSocialImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanUrl = socialUrl.trim();
+    const cleanCaption = socialCaptionText.trim();
+    if (!cleanUrl && !cleanCaption) {
+      setError('Paste a social media or video link, a post caption/transcript, or both.');
+      return;
+    }
+
+    setError('');
+    setImportNotice('');
+
+    // If only caption text was pasted (or offline with caption text), parse immediately in the browser
+    if (!cleanUrl || isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      if (!cleanCaption) {
+        setError('Importing a social media URL requires an internet connection—or paste the post caption below to extract offline.');
+        return;
+      }
+      const localDraft = parseRecipeFromSocialText({
+        text: cleanCaption,
+        sourceUrl: cleanUrl || undefined,
+      });
+      applyImportedDraft(
+        localDraft,
+        'Extracted from pasted caption—review and tweak anything before saving.'
+      );
+      return;
+    }
+
+    setImporting(true);
+    try {
+      const res = await fetch('/api/recipes/import-social', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: cleanUrl || undefined,
+          captionText: cleanCaption || undefined,
+        }),
+      });
+      const data = (await res.json()) as ImportedRecipeDraft & { error?: string };
+      if (!res.ok) {
+        setError(data.error || 'Could not import from that social post or video.');
+        return;
+      }
+      applyImportedDraft(
+        data,
+        'Imported from social post/video—review and tweak anything before saving.'
+      );
+    } catch {
+      setError('Network error while importing social post or video.');
     } finally {
       setImporting(false);
     }
@@ -802,13 +873,13 @@ export function RecipeEditorModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex max-w-full items-center gap-2">
             {!existingRecipe && (
-              <div className="inline-flex overflow-hidden rounded-full border border-m3-outline-variant bg-white text-xs font-medium">
+              <div className="inline-flex max-w-full overflow-x-auto rounded-full border border-m3-outline-variant bg-white text-xs font-medium">
                 <button
                   type="button"
                   onClick={() => setActiveTab('manual')}
-                  className={`m3-btn inline-flex items-center gap-1 px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
+                  className={`m3-btn inline-flex shrink-0 items-center gap-1 px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
                     activeTab === 'manual'
                       ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
@@ -820,7 +891,7 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('scan')}
-                  className={`m3-btn inline-flex items-center gap-1 border-l border-m3-outline-variant px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
+                  className={`m3-btn inline-flex shrink-0 items-center gap-1 border-l border-m3-outline-variant px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
                     activeTab === 'scan'
                       ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
@@ -832,7 +903,7 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('url')}
-                  className={`m3-btn inline-flex items-center gap-1 border-l border-m3-outline-variant px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
+                  className={`m3-btn inline-flex shrink-0 items-center gap-1 border-l border-m3-outline-variant px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
                     activeTab === 'url'
                       ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
@@ -843,8 +914,20 @@ export function RecipeEditorModal({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setActiveTab('social')}
+                  className={`m3-btn inline-flex shrink-0 items-center gap-1 border-l border-m3-outline-variant px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
+                    activeTab === 'social'
+                      ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <Video className="h-3.5 w-3.5" />
+                  Social
+                </button>
+                <button
+                  type="button"
                   onClick={() => setActiveTab('html')}
-                  className={`m3-btn inline-flex items-center gap-1 border-l border-m3-outline-variant px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
+                  className={`m3-btn inline-flex shrink-0 items-center gap-1 border-l border-m3-outline-variant px-2.5 py-2 sm:gap-1.5 sm:px-3.5 ${
                     activeTab === 'html'
                       ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
@@ -870,7 +953,7 @@ export function RecipeEditorModal({
         {/* URL Import Panel */}
         {activeTab === 'url' && (
           <div className="index-card-ruled animate-view-enter overflow-y-auto p-6 sm:p-8">
-            <h3 className="font-serif text-xl font-medium text-ink">
+            <h3 className="text-xl font-semibold tracking-tight text-ink">
               Import from a recipe website
             </h3>
             <p className="mt-1 text-sm text-ink-muted">
@@ -890,7 +973,7 @@ export function RecipeEditorModal({
               <button
                 type="submit"
                 disabled={importing}
-                className="m3-btn inline-flex items-center justify-center gap-2 rounded-full bg-terracotta px-6 py-3 text-xs font-semibold tracking-wide text-white shadow-card hover:bg-terracotta-hover disabled:opacity-60"
+                className="m3-btn inline-flex items-center justify-center gap-2 rounded-full bg-m3-primary px-6 py-3 text-xs font-semibold tracking-wide text-white shadow-card hover:bg-m3-primary-hover disabled:opacity-60"
               >
                 {importing ? (
                   <>
@@ -907,17 +990,129 @@ export function RecipeEditorModal({
             </form>
 
             <p className="mt-4 text-xs text-ink-muted">
-              Site behind a paywall or blocking automatic fetch? Save the page in your browser and
-              use the{' '}
+              Importing from YouTube, TikTok, Instagram, Facebook, Pinterest, or Reddit? Use the{' '}
+              <button
+                type="button"
+                onClick={() => setActiveTab('social')}
+                className="font-semibold text-m3-primary underline"
+              >
+                Social / Video tab
+              </button>
+              , or for paywalled blogs save the page and use{' '}
               <button
                 type="button"
                 onClick={() => setActiveTab('html')}
-                className="font-semibold text-terracotta underline"
+                className="font-semibold text-m3-primary underline"
               >
-                HTML import tab
+                HTML import
               </button>
               .
             </p>
+
+            {error && (
+              <p role="alert" className="mt-3 text-sm font-medium text-m3-error">
+                {error}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Social Media & Video Recipe Import Panel */}
+        {activeTab === 'social' && (
+          <div className="index-card-ruled animate-view-enter overflow-y-auto p-6 sm:p-8">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-xl font-semibold tracking-tight text-ink">
+                Import from Social Media or Video
+              </h3>
+            </div>
+            <p className="mt-1 text-sm text-ink-muted">
+              Paste a video or post link—or copy the post caption, pinned comment, or video
+              transcript. We&apos;ll extract ingredients, numbered steps, times, servings, tags,
+              and link back to the original video.
+            </p>
+
+            {/* Supported Platforms Chips */}
+            <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-medium">
+              {['YouTube & Shorts', 'TikTok', 'Instagram Reels', 'Facebook', 'Pinterest', 'Reddit', 'X / Threads'].map(
+                (name) => (
+                  <span
+                    key={name}
+                    className="rounded-lg bg-m3-surface-container px-2.5 py-1 text-ink-muted"
+                  >
+                    {name}
+                  </span>
+                )
+              )}
+            </div>
+
+            <form onSubmit={handleSocialImport} className="mt-5 space-y-4">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label htmlFor="social-import-url" className="text-xs font-semibold text-ink">
+                    Video or Social Post Link{' '}
+                    <span className="font-normal text-ink-subtle">(optional if pasting text)</span>
+                  </label>
+                  {detectedSocialPlatform && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-m3-primary-container px-2.5 py-0.5 text-[11px] font-semibold text-m3-on-primary-container">
+                      <Video className="h-3 w-3" />
+                      {detectedSocialPlatform.label} detected
+                    </span>
+                  )}
+                </div>
+                <input
+                  id="social-import-url"
+                  type="url"
+                  value={socialUrl}
+                  onChange={(e) => setSocialUrl(e.target.value)}
+                  placeholder="https://youtube.com/watch?v=... or tiktok.com / instagram.com / reddit.com"
+                  className="w-full rounded-xl border border-paper-border bg-white px-4 py-3 text-sm text-ink placeholder:text-ink-subtle focus:border-m3-primary focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-ink-subtle">
+                  YouTube &amp; Shorts automatically read descriptions and public video captions;
+                  TikTok and Reddit pull captions &amp; OP comments automatically.
+                </p>
+              </div>
+
+              <div>
+                <label htmlFor="social-import-caption" className="mb-1.5 block text-xs font-semibold text-ink">
+                  Post Caption, Pinned Comment, or Video Transcript{' '}
+                  <span className="font-normal text-ink-subtle">
+                    (optional — great for Instagram, Facebook, or comments)
+                  </span>
+                </label>
+                <textarea
+                  id="social-import-caption"
+                  rows={6}
+                  value={socialCaptionText}
+                  onChange={(e) => setSocialCaptionText(e.target.value)}
+                  placeholder={`Paste the caption or recipe text here, e.g.:\nCrispy Honey Garlic Salmon\nIngredients:\n- 4 salmon fillets\n- 3 tbsp honey\n- 3 cloves garlic, minced\nDirections:\n1. Sear salmon 4 minutes per side...\n#dinner #weeknight`}
+                  className="w-full rounded-xl border border-paper-border bg-white px-4 py-3 text-sm leading-relaxed text-ink placeholder:text-ink-subtle focus:border-m3-primary focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <span className="text-xs text-ink-subtle">
+                  You can review &amp; edit every line on the 3×5 card before saving.
+                </span>
+                <button
+                  type="submit"
+                  disabled={importing || (!socialUrl.trim() && !socialCaptionText.trim())}
+                  className="m3-btn inline-flex items-center justify-center gap-2 rounded-full bg-m3-primary px-6 py-3 text-xs font-semibold tracking-wide text-white shadow-card hover:bg-m3-primary-hover disabled:opacity-50"
+                >
+                  {importing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Extracting Recipe…
+                    </>
+                  ) : (
+                    <>
+                      <Video className="h-4 w-4" />
+                      Extract Recipe Card
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
 
             {error && (
               <p role="alert" className="mt-3 text-sm font-medium text-m3-error">
