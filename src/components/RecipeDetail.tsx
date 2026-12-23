@@ -416,8 +416,8 @@ export function RecipeDetail({
                 }
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-m3-primary">
-                  <span className="inline-flex items-center rounded-full bg-m3-primary-container px-3 py-1 text-m3-on-primary-container">
-                    From {recipe.sourceName || 'Our Family'}
+                  <span className="inline-flex items-center rounded-full bg-m3-primary-container px-3 py-1 font-semibold text-m3-on-primary-container">
+                    Added by {recipe.createdByName || 'Our Family'}
                   </span>
                   {recipeCategory.id !== 'other' && (
                     <span
@@ -565,10 +565,31 @@ export function RecipeDetail({
                 </div>
               )}
 
-              <p className="no-print mt-3 text-xs text-ink-subtle">
-                Updated by {recipe.updatedByName || recipe.createdByName} ·{' '}
-                {new Date(recipe.updatedAt).toLocaleDateString()}
-              </p>
+              {/* Subtle Origin / Source Note + Last Updated */}
+              <div className="mt-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-subtle">
+                {recipe.sourceName && (
+                  <span>
+                    Source note:{' '}
+                    {recipe.sourceUrl ? (
+                      <a
+                        href={recipe.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-ink-muted underline decoration-m3-outline-variant underline-offset-2 hover:text-m3-primary"
+                      >
+                        {recipe.sourceName}
+                      </a>
+                    ) : (
+                      <span className="font-medium text-ink-muted">{recipe.sourceName}</span>
+                    )}
+                  </span>
+                )}
+                <span className="no-print">
+                  {recipe.sourceName ? '· ' : ''}
+                  Updated by {recipe.updatedByName || recipe.createdByName} ·{' '}
+                  {new Date(recipe.updatedAt).toLocaleDateString()}
+                </span>
+              </div>
             </div>
 
             {(recipe.heroImageUrl || recipe.heroMediaId) && (

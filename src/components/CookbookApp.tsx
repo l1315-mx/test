@@ -509,10 +509,11 @@ export function CookbookApp() {
     []
   );
 
-  const availableSources = useMemo(() => {
+  const availableContributors = useMemo(() => {
     const set = new Set<string>();
     for (const r of recipes) {
-      if (r.sourceName.trim()) set.add(r.sourceName.trim());
+      const contributor = (r.createdByName || '').trim();
+      if (contributor) set.add(contributor);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [recipes]);
@@ -589,7 +590,7 @@ export function CookbookApp() {
         const lowerTags = (r.tags || []).map((t) => t.toLowerCase());
         if (!lowerTags.includes(activeTag.toLowerCase())) return false;
       }
-      if (activeSource !== 'all' && r.sourceName.trim() !== activeSource) {
+      if (activeSource !== 'all' && (r.createdByName || '').trim() !== activeSource) {
         return false;
       }
       if (selectedIngredients.length > 0) {
@@ -603,6 +604,7 @@ export function CookbookApp() {
         const searchable = [
           r.title,
           r.summary,
+          r.createdByName,
           r.sourceName,
           r.ingredientsText,
           cat?.label || '',
@@ -815,8 +817,13 @@ export function CookbookApp() {
 
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-ink-muted">
                   <span className="truncate font-medium text-m3-primary">
-                    From {recipe.sourceName || 'Family Kitchen'}
+                    Added by {recipe.createdByName || 'Our Family'}
                   </span>
+                  {recipe.sourceName && (
+                    <span className="truncate text-ink-subtle">
+                      · Source: {recipe.sourceName}
+                    </span>
+                  )}
                   {recipe.summary && (
                     <span className="hidden truncate text-ink-subtle md:inline">
                       · {recipe.summary}
@@ -920,7 +927,7 @@ export function CookbookApp() {
             <div className="index-card-header px-5 pb-3.5 pt-4">
               <div className="flex items-center justify-between gap-2 text-xs text-ink-subtle">
                 <span className="truncate font-semibold text-m3-primary">
-                  From {recipe.sourceName || 'Family Kitchen'}
+                  Added by {recipe.createdByName || 'Our Family'}
                 </span>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {showCategoryBadge && category && category.id !== 'other' && (
@@ -990,6 +997,12 @@ export function CookbookApp() {
                   {topIngredients.length > 0 && (
                     <p className="mt-1 truncate text-xs leading-[28px] text-ink-subtle">
                       {topIngredients.join(' · ')}
+                    </p>
+                  )}
+
+                  {recipe.sourceName && (
+                    <p className="mt-0.5 truncate text-[11px] leading-[22px] text-ink-subtle">
+                      Source: {recipe.sourceName}
                     </p>
                   )}
                 </div>
@@ -1247,17 +1260,17 @@ export function CookbookApp() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {availableSources.length > 0 && (
+                {availableContributors.length > 0 && (
                   <select
-                    aria-label="Filter by source"
+                    aria-label="Filter by who added"
                     value={activeSource}
                     onChange={(e) => setActiveSource(e.target.value)}
                     className="m3-btn h-12 rounded-full border border-paper-border bg-white px-4 text-sm font-semibold text-ink shadow-card hover:bg-m3-surface-container-high"
                   >
-                    <option value="all">From: Everyone</option>
-                    {availableSources.map((src) => (
-                      <option key={src} value={src}>
-                        From: {src}
+                    <option value="all">Added by: Everyone</option>
+                    {availableContributors.map((name) => (
+                      <option key={name} value={name}>
+                        Added by: {name}
                       </option>
                     ))}
                   </select>

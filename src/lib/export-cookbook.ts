@@ -65,7 +65,8 @@ export function exportCookbookMarkdown(
     lines.push('');
 
     const meta: string[] = [];
-    if (recipe.sourceName) meta.push(`**From:** ${recipe.sourceName}`);
+    if (recipe.createdByName) meta.push(`**Added by:** ${recipe.createdByName}`);
+    if (recipe.sourceName) meta.push(`**Source:** ${recipe.sourceName}`);
     if (recipe.prepMinutes) meta.push(`**Prep:** ${recipe.prepMinutes} min`);
     if (recipe.cookMinutes) meta.push(`**Cook:** ${recipe.cookMinutes} min`);
     if (recipe.servings) {

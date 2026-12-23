@@ -1767,14 +1767,14 @@ export function RecipeEditorModal({
 
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                      From / Source
+                      Source Note (website, cookbook, etc.)
                     </label>
                     <input
                       type="text"
                       maxLength={100}
                       value={sourceName}
                       onChange={(e) => setSourceName(e.target.value)}
-                      placeholder="e.g., Mom, Uncle Joe, NYT Cooking"
+                      placeholder="e.g., NYT Cooking, Grandma's binder, YouTube"
                       className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
                     />
                   </div>
