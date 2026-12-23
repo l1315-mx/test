@@ -8,6 +8,7 @@ import {
 } from '@simplewebauthn/browser';
 import {
   BookOpen,
+  Check,
   ExternalLink,
   Fingerprint,
   KeyRound,
@@ -207,14 +208,14 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
   return (
     <main className="animate-view-enter mx-auto flex min-h-screen max-w-6xl items-center px-5 py-12 sm:px-8">
       <div className="grid w-full items-center gap-10 lg:grid-cols-12 lg:gap-12">
-        {/* Left: Auth 3x5 Card */}
+        {/* Left: Material 3 × 3x5 Auth Card */}
         <div className="lg:col-span-6">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-paper-border bg-white px-3.5 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted shadow-card">
-            <BookOpen className="h-3.5 w-3.5 text-terracotta" />
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-m3-primary-container px-4 py-1.5 text-xs font-semibold text-m3-on-primary-container shadow-sm">
+            <BookOpen className="h-3.5 w-3.5 text-m3-primary" />
             3×5 Family Recipe Box
           </div>
 
-          <h1 className="font-serif text-4xl font-medium tracking-tight text-ink sm:text-5xl sm:leading-[1.1]">
+          <h1 className="text-4xl font-semibold tracking-tight text-ink sm:text-5xl sm:leading-[1.12]">
             {status.initialized
               ? status.cookbookName
               : 'Every family recipe card, neat and ready to cook.'}
@@ -223,7 +224,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
           {!webAuthnSupported && (
             <div
               role="alert"
-              className="mt-4 rounded-2xl border border-terracotta/40 bg-terracotta-soft px-4 py-3 text-sm text-terracotta"
+              className="mt-4 rounded-2xl border border-m3-error/25 bg-m3-error-container px-4 py-3 text-sm font-medium text-m3-on-error-container"
             >
               This browser does not support Passkeys (WebAuthn). Please open this site in Safari,
               Chrome, Edge, or Firefox on a passkey-capable device.
@@ -231,13 +232,13 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
           )}
 
           {isEmbedded && standaloneHref && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper-border bg-card-manila px-4 py-3 text-xs text-ink">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper-border bg-white px-4 py-3 text-xs text-ink shadow-card">
               <span>Passkeys work best in a direct browser tab.</span>
               <a
                 href={standaloneHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-mono font-bold uppercase tracking-wider text-terracotta hover:underline"
+                className="inline-flex items-center gap-1 font-semibold text-m3-primary hover:underline"
               >
                 Open in Browser <ExternalLink className="h-3.5 w-3.5" />
               </a>
@@ -246,13 +247,13 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
 
           {/* Setup Card (first-time initialization) */}
           {!status.initialized ? (
-            <div className="index-card animate-card-enter mt-6 overflow-hidden shadow-stack">
-              <div className="index-card-header px-6 pb-3.5 pt-5">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-herb">
+            <div className="index-card animate-card-enter mt-6 overflow-hidden !rounded-[24px] shadow-stack">
+              <div className="index-card-header px-6 pb-4 pt-5">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-m3-primary">
                   <Sparkles className="h-3.5 w-3.5" />
                   First-Time Setup · Passkey Protected
                 </span>
-                <p className="mt-1 font-serif text-xl font-medium text-ink">
+                <p className="mt-1 text-xl font-semibold tracking-tight text-ink">
                   Start your private family recipe box
                 </p>
               </div>
@@ -261,7 +262,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 <div>
                   <label
                     htmlFor="setup-founder-name"
-                    className="block font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink-muted"
+                    className="block text-xs font-medium text-ink-muted"
                   >
                     Your Name
                   </label>
@@ -273,7 +274,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                     value={founderName}
                     onChange={(e) => setFounderName(e.target.value)}
                     placeholder="e.g., Landon, Mom, Grandma Rose"
-                    className="mt-1 w-full rounded-xl border border-paper-border bg-white px-4 py-2.5 text-sm text-ink placeholder:text-ink-subtle transition-shadow focus:shadow-card"
+                    className="m3-input mt-1 w-full px-4 py-2.5 text-sm text-ink placeholder:text-ink-subtle"
                   />
                 </div>
 
@@ -281,7 +282,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                   <div>
                     <label
                       htmlFor="setup-cookbook-name"
-                      className="block font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink-muted"
+                      className="block text-xs font-medium text-ink-muted"
                     >
                       Recipe Box Title
                     </label>
@@ -293,14 +294,14 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       value={cookbookName}
                       onChange={(e) => setCookbookName(e.target.value)}
                       placeholder="Family Table"
-                      className="mt-1 w-full rounded-xl border border-paper-border bg-white px-4 py-2.5 text-sm text-ink placeholder:text-ink-subtle transition-shadow focus:shadow-card"
+                      className="m3-input mt-1 w-full px-4 py-2.5 text-sm text-ink placeholder:text-ink-subtle"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="setup-join-code"
-                      className="block font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink-muted"
+                      className="block text-xs font-medium text-ink-muted"
                     >
                       Family Join Code
                     </label>
@@ -313,17 +314,17 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       value={setupJoinCode}
                       onChange={(e) => setSetupJoinCode(e.target.value)}
                       placeholder="SUNDAY-DINNER"
-                      className="mt-1 w-full rounded-xl border border-paper-border bg-white px-4 py-2.5 font-mono text-sm text-ink placeholder:text-ink-subtle transition-shadow focus:shadow-card"
+                      className="m3-input mt-1 w-full px-4 py-2.5 font-mono text-sm text-ink placeholder:text-ink-subtle"
                     />
                   </div>
                 </div>
 
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-paper-border bg-card-manila/90 p-3.5">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl bg-m3-surface-container p-3.5">
                   <input
                     type="checkbox"
                     checked={seedStarters}
                     onChange={(e) => setSeedStarters(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded accent-terracotta"
+                    className="mt-0.5 h-4 w-4 rounded accent-m3-primary"
                   />
                   <span className="text-xs text-ink">
                     <strong className="block font-semibold">Include 4 starter recipe cards</strong>
@@ -334,7 +335,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                 </label>
 
                 {error && (
-                  <p role="alert" className="text-sm text-terracotta">
+                  <p role="alert" className="text-sm font-medium text-m3-error">
                     {error}
                   </p>
                 )}
@@ -343,7 +344,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                   id="setup-passkey-btn"
                   type="submit"
                   disabled={busy || !webAuthnSupported}
-                  className="m3-btn inline-flex w-full items-center justify-center gap-2 rounded-full bg-terracotta px-6 py-3.5 text-sm font-semibold text-white shadow-card hover:bg-terracotta-hover hover:shadow-editorial disabled:opacity-60"
+                  className="m3-btn inline-flex w-full items-center justify-center gap-2 rounded-full bg-m3-primary px-6 py-3.5 text-sm font-semibold text-white shadow-card hover:bg-m3-primary-hover hover:shadow-editorial disabled:opacity-60"
                 >
                   {busy ? (
                     <>
@@ -362,19 +363,25 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
           ) : (
             /* Returning Member Sign-In OR New Family Member Join Card */
             <div className="mt-6">
-              {/* M3 Filter Chip Switcher */}
-              <div className="mb-3 flex items-center gap-2">
+              {/* Official Material 3 Segmented Button */}
+              <div className="mb-3.5 inline-flex overflow-hidden rounded-full border border-m3-outline-variant bg-white shadow-card">
                 <button
                   type="button"
                   onClick={() => {
                     setTab('signin');
                     setError('');
                   }}
-                  className={`divider-tab inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold ${
-                    tab === 'signin' ? 'divider-tab-active' : ''
+                  className={`m3-btn inline-flex items-center gap-1.5 px-5 py-2 text-sm font-medium ${
+                    tab === 'signin'
+                      ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
+                      : 'text-ink-muted hover:text-ink'
                   }`}
                 >
-                  <Fingerprint className="h-3.5 w-3.5" />
+                  {tab === 'signin' ? (
+                    <Check className="h-4 w-4 animate-check-pop" />
+                  ) : (
+                    <Fingerprint className="h-4 w-4" />
+                  )}
                   Sign In
                 </button>
                 <button
@@ -383,23 +390,32 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                     setTab('join');
                     setError('');
                   }}
-                  className={`divider-tab inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold ${
-                    tab === 'join' ? 'divider-tab-active' : ''
+                  className={`m3-btn inline-flex items-center gap-1.5 border-l border-m3-outline-variant px-5 py-2 text-sm font-medium ${
+                    tab === 'join'
+                      ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
+                      : 'text-ink-muted hover:text-ink'
                   }`}
                 >
-                  <UserPlus className="h-3.5 w-3.5" />
+                  {tab === 'join' ? (
+                    <Check className="h-4 w-4 animate-check-pop" />
+                  ) : (
+                    <UserPlus className="h-4 w-4" />
+                  )}
                   Join with Code
                 </button>
               </div>
 
-              <div key={tab} className="index-card animate-card-enter overflow-hidden shadow-stack">
+              <div
+                key={tab}
+                className="index-card animate-card-enter overflow-hidden !rounded-[24px] shadow-stack"
+              >
                 {tab === 'signin' ? (
                   <>
-                    <div className="index-card-header px-6 pb-3.5 pt-5">
-                      <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-herb">
-                        PASSKEY SIGN-IN · NO PASSWORD NEEDED
+                    <div className="index-card-header px-6 pb-4 pt-5">
+                      <span className="text-xs font-semibold text-m3-primary">
+                        Passkey Sign-In · No password needed
                       </span>
-                      <p className="mt-1 font-serif text-xl font-medium text-ink">
+                      <p className="mt-1 text-xl font-semibold tracking-tight text-ink">
                         Unlock your family recipe cards
                       </p>
                     </div>
@@ -410,7 +426,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       </p>
 
                       {error && (
-                        <p role="alert" className="text-sm text-terracotta">
+                        <p role="alert" className="text-sm font-medium text-m3-error">
                           {error}
                         </p>
                       )}
@@ -420,7 +436,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                         type="button"
                         onClick={handlePasskeySignIn}
                         disabled={busy || !webAuthnSupported}
-                        className="m3-btn inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-terracotta px-6 py-3.5 text-sm font-semibold text-white shadow-card hover:bg-terracotta-hover hover:shadow-editorial disabled:opacity-60"
+                        className="m3-btn inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-m3-primary px-6 py-3.5 text-sm font-semibold text-white shadow-card hover:bg-m3-primary-hover hover:shadow-editorial disabled:opacity-60"
                       >
                         {busy ? (
                           <>
@@ -429,7 +445,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                           </>
                         ) : (
                           <>
-                            <Fingerprint className="h-4 w-4" />
+                            <Fingerprint className="h-5 w-5" />
                             Sign in with Passkey
                           </>
                         )}
@@ -443,7 +459,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                             setTab('join');
                             setError('');
                           }}
-                          className="font-semibold text-terracotta underline"
+                          className="font-semibold text-m3-primary hover:underline"
                         >
                           Join with Code
                         </button>{' '}
@@ -453,12 +469,12 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                   </>
                 ) : (
                   <>
-                    <div className="index-card-header px-6 pb-3.5 pt-5">
-                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-herb">
+                    <div className="index-card-header px-6 pb-4 pt-5">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-m3-primary">
                         <KeyRound className="h-3.5 w-3.5" />
-                        JOIN {status.cookbookName.toUpperCase()}
+                        Join {status.cookbookName}
                       </span>
-                      <p className="mt-1 font-serif text-xl font-medium text-ink">
+                      <p className="mt-1 text-xl font-semibold tracking-tight text-ink">
                         Register a passkey with your family code
                       </p>
                     </div>
@@ -466,7 +482,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                       <div>
                         <label
                           htmlFor="join-member-name"
-                          className="block font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink-muted"
+                          className="block text-xs font-medium text-ink-muted"
                         >
                           Your Name
                         </label>
@@ -478,14 +494,14 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                           value={memberName}
                           onChange={(e) => setMemberName(e.target.value)}
                           placeholder="e.g., Mom, Uncle Joe, Sarah"
-                          className="mt-1 w-full rounded-xl border border-paper-border bg-white px-4 py-2.5 text-sm text-ink placeholder:text-ink-subtle transition-shadow focus:shadow-card"
+                          className="m3-input mt-1 w-full px-4 py-2.5 text-sm text-ink placeholder:text-ink-subtle"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor="join-family-code"
-                          className="block font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink-muted"
+                          className="block text-xs font-medium text-ink-muted"
                         >
                           Family Join Code
                         </label>
@@ -496,12 +512,12 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                           value={enteredJoinCode}
                           onChange={(e) => setEnteredJoinCode(e.target.value)}
                           placeholder="Enter shared family code"
-                          className="mt-1 w-full rounded-xl border border-paper-border bg-white px-4 py-2.5 font-mono text-sm text-ink placeholder:text-ink-subtle transition-shadow focus:shadow-card"
+                          className="m3-input mt-1 w-full px-4 py-2.5 font-mono text-sm text-ink placeholder:text-ink-subtle"
                         />
                       </div>
 
                       {error && (
-                        <p role="alert" className="text-sm text-terracotta">
+                        <p role="alert" className="text-sm font-medium text-m3-error">
                           {error}
                         </p>
                       )}
@@ -510,7 +526,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                         id="join-passkey-btn"
                         type="submit"
                         disabled={busy || !webAuthnSupported}
-                        className="m3-btn inline-flex w-full items-center justify-center gap-2 rounded-full bg-terracotta px-6 py-3.5 text-sm font-semibold text-white shadow-card hover:bg-terracotta-hover hover:shadow-editorial disabled:opacity-60"
+                        className="m3-btn inline-flex w-full items-center justify-center gap-2 rounded-full bg-m3-primary px-6 py-3.5 text-sm font-semibold text-white shadow-card hover:bg-m3-primary-hover hover:shadow-editorial disabled:opacity-60"
                       >
                         {busy ? (
                           <>
@@ -519,7 +535,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
                           </>
                         ) : (
                           <>
-                            <Fingerprint className="h-4 w-4" />
+                            <Fingerprint className="h-5 w-5" />
                             Create Passkey &amp; Join
                           </>
                         )}
@@ -532,18 +548,18 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
           )}
         </div>
 
-        {/* Right: Sample 3x5 Recipe Card Preview */}
+        {/* Right: Sample Material 3 × 3x5 Recipe Card Preview */}
         <div className="lg:col-span-6">
           <div
             style={{ animationDelay: '90ms' }}
-            className="index-card animate-card-enter overflow-hidden shadow-stack transition-transform duration-300 ease-m3 hover:-translate-y-1 hover:shadow-card-hover"
+            className="index-card animate-card-enter overflow-hidden !rounded-[24px] shadow-stack transition-all duration-300 ease-m3-emphasized hover:-translate-y-1 hover:shadow-card-hover"
           >
-            <div className="index-card-header px-6 pb-3.5 pt-4">
-              <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.14em] text-ink-subtle">
-                <span className="font-bold text-herb">FROM: GRANDMA ROSE</span>
-                <span>CARD NO. 001</span>
+            <div className="index-card-header px-6 pb-3.5 pt-5">
+              <div className="flex items-center justify-between text-xs text-ink-subtle">
+                <span className="font-medium text-m3-primary">From Grandma Rose</span>
+                <span className="font-mono text-[11px]">#001</span>
               </div>
-              <p className="mt-1 font-serif text-2xl font-medium text-ink">
+              <p className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">
                 Cast-Iron Skillet Chicken Pot Pie
               </p>
             </div>
@@ -551,7 +567,7 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
             <div className="index-card-ruled-compact grid gap-4 px-6 py-5 sm:grid-cols-12">
               <div className="sm:col-span-5">
                 <div className="card-photo-frame overflow-hidden">
-                  <div className="aspect-[4/3] overflow-hidden rounded-[9px] bg-paper-warm">
+                  <div className="aspect-[4/3] overflow-hidden rounded-[10px] bg-paper-warm">
                     <img
                       src="/recipes/pot-pie.jpg"
                       alt="Homemade cast-iron skillet chicken pot pie"
@@ -562,40 +578,36 @@ export function AuthGate({ status, onAuthenticated }: AuthGateProps) {
               </div>
               <div className="flex flex-col justify-between text-sm leading-[28px] text-ink sm:col-span-7">
                 <div>
-                  <p className="font-mono text-xs font-bold text-herb">
-                    PREP: 25m · COOK: 40m · SERVES: 6
-                  </p>
-                  <p className="mt-1 text-ink-muted">
+                  <div className="flex flex-wrap gap-1.5 font-mono text-[11px] font-medium text-ink">
+                    <span className="rounded-lg bg-m3-surface-container px-2 py-0.5">Prep 25m</span>
+                    <span className="rounded-lg bg-m3-surface-container px-2 py-0.5">Cook 40m</span>
+                    <span className="rounded-lg bg-herb-soft px-2 py-0.5 text-herb">Serves 6</span>
+                  </div>
+                  <p className="mt-2 text-ink-muted">
                     Flaky butter pastry baked straight over a velvety herb-and-chicken filling in
                     one cast-iron skillet.
                   </p>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px] text-ink-subtle">
-                  <span>#dinner</span>
-                  <span>#comfort</span>
-                  <span>#one-pan</span>
+                <div className="mt-3 flex flex-wrap gap-1.5 text-xs text-ink-muted">
+                  <span className="rounded-md bg-m3-surface-container-low px-2 py-0.5">#dinner</span>
+                  <span className="rounded-md bg-m3-surface-container-low px-2 py-0.5">#comfort</span>
+                  <span className="rounded-md bg-m3-surface-container-low px-2 py-0.5">#one-pan</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <dl className="mt-7 grid grid-cols-3 gap-4 border-t border-paper-border pt-5 text-sm">
-            <div>
-              <dt className="font-mono text-xs font-bold uppercase tracking-wider text-ink">
-                Passkey Auth
-              </dt>
+          <dl className="mt-5 grid grid-cols-3 gap-3 text-sm">
+            <div className="rounded-2xl border border-paper-border bg-white p-3.5 shadow-card">
+              <dt className="text-xs font-semibold text-m3-primary">Passkey Auth</dt>
               <dd className="mt-1 text-xs text-ink-muted">Touch ID, Face ID, or key</dd>
             </div>
-            <div>
-              <dt className="font-mono text-xs font-bold uppercase tracking-wider text-ink">
-                4 Ways to Add
-              </dt>
+            <div className="rounded-2xl border border-paper-border bg-white p-3.5 shadow-card">
+              <dt className="text-xs font-semibold text-m3-primary">4 Ways to Add</dt>
               <dd className="mt-1 text-xs text-ink-muted">Manual, scan, URL, or HTML</dd>
             </div>
-            <div>
-              <dt className="font-mono text-xs font-bold uppercase tracking-wider text-ink">
-                Offline Ready
-              </dt>
+            <div className="rounded-2xl border border-paper-border bg-white p-3.5 shadow-card">
+              <dt className="text-xs font-semibold text-herb">Offline Ready</dt>
               <dd className="mt-1 text-xs text-ink-muted">Works on iPhone &amp; iPad</dd>
             </div>
           </dl>

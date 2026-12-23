@@ -513,14 +513,14 @@ export function RecipeEditorModal({
           hasScanWorkspace ? 'max-w-7xl' : 'max-w-3xl'
         }`}
       >
-        {/* Modal Header */}
+        {/* Material 3 Dialog Header */}
         <header className="index-card-header flex flex-wrap items-center justify-between gap-3 px-6 py-4">
           <div className="flex items-center gap-3">
             <div>
-              <span className="block font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-herb">
-                {existingRecipe ? 'EDIT RECIPE CARD' : 'NEW 3×5 RECIPE CARD'}
+              <span className="block text-xs font-medium text-m3-primary">
+                {existingRecipe ? 'Edit recipe card' : 'New 3×5 recipe card'}
               </span>
-              <h2 className="font-serif text-2xl font-medium text-ink">
+              <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
                 {existingRecipe ? existingRecipe.title : 'Write a Family Recipe Card'}
               </h2>
             </div>
@@ -528,13 +528,13 @@ export function RecipeEditorModal({
 
           <div className="flex items-center gap-2">
             {!existingRecipe && (
-              <div className="flex rounded-full border border-paper-border bg-card-manila p-1 text-xs font-semibold">
+              <div className="inline-flex overflow-hidden rounded-full border border-m3-outline-variant bg-white text-xs font-medium">
                 <button
                   type="button"
                   onClick={() => setActiveTab('manual')}
-                  className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${
+                  className={`m3-btn inline-flex items-center gap-1.5 px-3.5 py-2 ${
                     activeTab === 'manual'
-                      ? 'bg-terracotta text-white shadow-sm'
+                      ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
@@ -544,9 +544,9 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('scan')}
-                  className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${
+                  className={`m3-btn inline-flex items-center gap-1.5 border-l border-m3-outline-variant px-3.5 py-2 ${
                     activeTab === 'scan'
-                      ? 'bg-terracotta text-white shadow-sm'
+                      ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
@@ -556,9 +556,9 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('url')}
-                  className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${
+                  className={`m3-btn inline-flex items-center gap-1.5 border-l border-m3-outline-variant px-3.5 py-2 ${
                     activeTab === 'url'
-                      ? 'bg-terracotta text-white shadow-sm'
+                      ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
@@ -568,9 +568,9 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('html')}
-                  className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${
+                  className={`m3-btn inline-flex items-center gap-1.5 border-l border-m3-outline-variant px-3.5 py-2 ${
                     activeTab === 'html'
-                      ? 'bg-terracotta text-white shadow-sm'
+                      ? 'bg-m3-secondary-container font-semibold text-m3-on-secondary-container'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
@@ -584,7 +584,7 @@ export function RecipeEditorModal({
               type="button"
               onClick={onClose}
               aria-label="Close recipe editor"
-              className="m3-btn rounded-full p-2 text-ink-muted hover:bg-card-manila hover:text-ink"
+              className="m3-btn rounded-full p-2 text-ink-muted hover:bg-m3-surface-container-high hover:text-ink"
             >
               <X className="h-5 w-5" />
             </button>
@@ -644,7 +644,7 @@ export function RecipeEditorModal({
             </p>
 
             {error && (
-              <p role="alert" className="mt-3 text-sm text-terracotta">
+              <p role="alert" className="mt-3 text-sm font-medium text-m3-error">
                 {error}
               </p>
             )}
@@ -741,7 +741,7 @@ export function RecipeEditorModal({
             </form>
 
             {error && (
-              <p role="alert" className="mt-4 text-sm text-terracotta">
+              <p role="alert" className="mt-4 text-sm font-medium text-m3-error">
                 {error}
               </p>
             )}
@@ -773,7 +773,7 @@ export function RecipeEditorModal({
                 />
               </label>
               {error && (
-                <p role="alert" className="mt-4 text-sm text-terracotta">
+                <p role="alert" className="mt-4 text-sm font-medium text-m3-error">
                   {error}
                 </p>
               )}
@@ -902,7 +902,7 @@ export function RecipeEditorModal({
                 {error && (
                   <div
                     role="alert"
-                    className="rounded-xl border border-terracotta/40 bg-terracotta-soft px-4 py-3 text-sm text-terracotta"
+                    className="rounded-2xl border border-m3-error/25 bg-m3-error-container px-4 py-3 text-sm font-medium text-m3-on-error-container"
                   >
                     {error}
                   </div>
@@ -1069,7 +1069,7 @@ export function RecipeEditorModal({
                               setHeroMediaId('');
                               setHeroImageUrl('');
                             }}
-                            className="text-left text-xs text-terracotta hover:underline"
+                            className="text-left text-xs font-medium text-m3-error hover:underline"
                           >
                             Remove photo
                           </button>
@@ -1083,7 +1083,7 @@ export function RecipeEditorModal({
                       Recipe Card Scans ({scans.length})
                     </span>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-paper-border bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-ink">
+                      <label className="m3-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-m3-outline-variant bg-white px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-m3-surface-container-high">
                         <FileImage className="h-3.5 w-3.5 text-herb" />
                         Attach Scan
                         <input
@@ -1098,7 +1098,7 @@ export function RecipeEditorModal({
                         <button
                           type="button"
                           onClick={() => setActiveTab('scan')}
-                          className="text-xs font-medium text-herb hover:underline"
+                          className="text-xs font-medium text-m3-primary hover:underline"
                         >
                           Open side-by-side
                         </button>
@@ -1107,7 +1107,7 @@ export function RecipeEditorModal({
                         <button
                           type="button"
                           onClick={() => setScans([])}
-                          className="text-xs text-terracotta hover:underline"
+                          className="text-xs font-medium text-m3-error hover:underline"
                         >
                           Clear scans
                         </button>
@@ -1134,7 +1134,7 @@ export function RecipeEditorModal({
                     value={ingredientsText}
                     onChange={(e) => setIngredientsText(e.target.value)}
                     placeholder={`## For the filling\n1 1/2 cups all-purpose flour, sifted\n2 tbsp unsalted butter, melted\n3 cloves garlic, minced`}
-                    className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3.5 py-2.5 font-mono text-sm leading-relaxed text-ink placeholder:text-ink-subtle"
+                    className="m3-input mt-1.5 w-full px-3.5 py-2.5 font-mono text-sm leading-relaxed text-ink placeholder:text-ink-subtle"
                   />
                 </div>
 
@@ -1151,7 +1151,7 @@ export function RecipeEditorModal({
                   <div className="mt-2 space-y-2.5">
                     {steps.map((step, idx) => (
                       <div key={idx} className="flex items-start gap-2">
-                        <span className="mt-2.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-paper-warm text-xs font-semibold text-ink-muted">
+                        <span className="mt-2.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-m3-primary-container text-xs font-semibold text-m3-on-primary-container">
                           {idx + 1}
                         </span>
                         <textarea
@@ -1160,13 +1160,13 @@ export function RecipeEditorModal({
                           value={step}
                           onChange={(e) => handleStepChange(idx, e.target.value)}
                           placeholder={`Describe step ${idx + 1}…`}
-                          className="flex-1 rounded-lg border border-paper-border bg-paper-card px-3 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                          className="m3-input flex-1 px-3 py-2 text-sm text-ink placeholder:text-ink-subtle"
                         />
                         <button
                           type="button"
                           onClick={() => handleRemoveStep(idx)}
                           aria-label={`Remove step ${idx + 1}`}
-                          className="mt-2 rounded p-1.5 text-ink-subtle hover:bg-paper-warm hover:text-terracotta"
+                          className="m3-btn mt-2 rounded-full p-2 text-ink-subtle hover:bg-m3-error-container hover:text-m3-error"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

@@ -98,30 +98,35 @@ export function CookModeOverlay({
         ? 'text-xl sm:text-3xl leading-[1.5]'
         : 'text-lg sm:text-2xl leading-[1.55]';
 
+  const progressPct =
+    recipe.steps.length > 0 ? Math.round(((stepIndex + 1) / recipe.steps.length) * 100) : 100;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Cook mode for ${recipe.title}`}
-      className="no-print animate-backdrop-enter fixed inset-0 z-40 flex flex-col bg-[#111318] text-white"
+      className="no-print animate-backdrop-enter fixed inset-0 z-40 flex flex-col bg-[#111318] text-[#E2E2E9]"
     >
-      {/* Top Bar */}
-      <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3.5 sm:px-8">
+      {/* Material 3 Dark Top App Bar */}
+      <header className="flex items-center justify-between gap-3 bg-[#1D2026] px-4 py-3.5 sm:px-8">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs text-slate-300">
-            <span className="font-mono uppercase tracking-[0.14em] text-red-400">Cook Mode</span>
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-semibold text-[#A8C7FA]">Cook Mode</span>
             {wakeLockActive && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-emerald-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#0F5223]/70 px-2.5 py-0.5 text-[11px] font-medium text-[#C4EED0]">
                 <Sun className="h-3 w-3" />
                 Screen awake
               </span>
             )}
           </div>
-          <h2 className="truncate font-serif text-lg font-medium sm:text-xl">{recipe.title}</h2>
+          <h2 className="truncate text-lg font-semibold tracking-tight text-white sm:text-xl">
+            {recipe.title}
+          </h2>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="hidden items-center rounded-full border border-white/15 p-0.5 sm:flex">
+          <div className="hidden items-center rounded-full border border-white/15 bg-white/5 p-0.5 sm:flex">
             <button
               type="button"
               onClick={() =>
@@ -132,7 +137,7 @@ export function CookModeOverlay({
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
-            <span className="px-2 text-xs text-white/70">Aa</span>
+            <span className="px-2 text-xs font-medium text-white/75">Aa</span>
             <button
               type="button"
               onClick={() =>
@@ -148,10 +153,10 @@ export function CookModeOverlay({
           <button
             type="button"
             onClick={() => setShowIngredients((v) => !v)}
-            className={`m3-btn inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium ${
+            className={`m3-btn inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium ${
               showIngredients
-                ? 'border-red-400 bg-terracotta text-white'
-                : 'border-white/20 bg-white/5 text-white hover:bg-white/10'
+                ? 'bg-[#004A77] text-[#C2E7FF]'
+                : 'border border-white/20 bg-white/5 text-white hover:bg-white/10'
             }`}
           >
             <ListChecks className="h-4 w-4" />
@@ -162,19 +167,27 @@ export function CookModeOverlay({
             type="button"
             onClick={onClose}
             aria-label="Exit Cook Mode"
-            className="m3-btn rounded-full border border-white/15 p-2 text-white/80 hover:bg-white/10 hover:text-white"
+            className="m3-btn rounded-full p-2.5 text-white/80 hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
       </header>
 
+      {/* Material 3 Linear Progress Indicator */}
+      <div className="h-1 w-full bg-[#282A31]">
+        <div
+          style={{ width: `${progressPct}%` }}
+          className="h-full bg-[#A8C7FA] transition-[width] duration-300 ease-m3-emphasized"
+        />
+      </div>
+
       {/* Main Step Area + Optional Ingredients Drawer */}
       <div className="relative flex flex-1 overflow-hidden">
         <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 sm:px-14">
           <div key={stepIndex} className="animate-view-enter w-full max-w-3xl">
             <div className="mb-5 flex items-center justify-between">
-              <span className="font-mono text-sm uppercase tracking-[0.16em] text-slate-400">
+              <span className="inline-flex items-center rounded-full bg-[#1D2026] px-3.5 py-1 text-xs font-semibold text-[#A8C7FA]">
                 Step {stepIndex + 1} of {recipe.steps.length}
               </span>
               <button
@@ -182,16 +195,18 @@ export function CookModeOverlay({
                 onClick={() => onToggleStep(stepIndex)}
                 className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium ${
                   checkedSteps.has(stepIndex)
-                    ? 'bg-herb text-white'
-                    : 'border border-white/20 text-white/80 hover:bg-white/10'
+                    ? 'bg-[#0F5223] text-[#C4EED0]'
+                    : 'border border-white/20 text-white/85 hover:bg-white/10'
                 }`}
               >
-                <Check className={`h-3.5 w-3.5 ${checkedSteps.has(stepIndex) ? 'animate-check-pop' : ''}`} />
+                <Check
+                  className={`h-3.5 w-3.5 ${checkedSteps.has(stepIndex) ? 'animate-check-pop' : ''}`}
+                />
                 {checkedSteps.has(stepIndex) ? 'Completed' : 'Mark step done'}
               </button>
             </div>
 
-            <p className={`font-serif font-normal text-white ${textSizeClass}`}>
+            <p className={`font-sans font-normal tracking-tight text-white ${textSizeClass}`}>
               {stepSegments.map((seg, idx) =>
                 seg.type === 'timer' && seg.seconds ? (
                   <button
@@ -200,7 +215,7 @@ export function CookModeOverlay({
                     onClick={() =>
                       onStartTimer(seg.seconds!, seg.label || seg.text, recipe.title)
                     }
-                    className="m3-btn mx-1 inline-flex items-center gap-1.5 rounded-full bg-terracotta px-3.5 py-0.5 align-baseline font-sans text-[0.72em] font-semibold text-white hover:bg-terracotta-hover"
+                    className="m3-btn mx-1 inline-flex items-center gap-1.5 rounded-xl bg-[#004A77] px-3.5 py-0.5 align-baseline font-mono text-[0.72em] font-semibold text-[#C2E7FF] hover:bg-[#00639B]"
                   >
                     <Timer className="h-[0.9em] w-[0.9em]" />
                     {seg.text}
@@ -213,13 +228,13 @@ export function CookModeOverlay({
           </div>
         </div>
 
-        {/* Ingredients Side Drawer */}
+        {/* Material 3 Dark Side Sheet: Ingredients */}
         {showIngredients && (
-          <aside className="animate-view-enter absolute inset-y-0 right-0 z-10 w-full max-w-sm overflow-y-auto border-l border-white/10 bg-[#181B22] p-6 shadow-2xl sm:static">
+          <aside className="animate-view-enter absolute inset-y-0 right-0 z-10 w-full max-w-sm overflow-y-auto border-l border-white/10 bg-[#1D2026] p-6 shadow-2xl sm:static">
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <h3 className="font-serif text-lg font-medium text-white">Ingredients</h3>
-                <p className="text-xs text-slate-400">
+                <h3 className="text-lg font-semibold text-white">Ingredients</h3>
+                <p className="text-xs text-[#C4C7C5]">
                   Scaled for {Math.round(recipe.servings * scale * 10) / 10}{' '}
                   {recipe.servingsLabel || 'servings'}
                 </p>
@@ -227,7 +242,7 @@ export function CookModeOverlay({
               <button
                 type="button"
                 onClick={() => setShowIngredients(false)}
-                className="m3-btn rounded-full p-1.5 text-white/70 hover:bg-white/10 sm:hidden"
+                className="m3-btn rounded-full p-2 text-white/70 hover:bg-white/10 sm:hidden"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -239,7 +254,7 @@ export function CookModeOverlay({
                   return (
                     <li
                       key={line.index}
-                      className="pt-3 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-red-400"
+                      className="pt-3 text-xs font-semibold uppercase tracking-wider text-[#A8C7FA]"
                     >
                       {line.headerText}
                     </li>
@@ -252,26 +267,26 @@ export function CookModeOverlay({
                     <button
                       type="button"
                       onClick={() => onToggleIngredient(line.index)}
-                      className={`m3-btn flex w-full items-start gap-2.5 rounded-xl px-2.5 py-1.5 text-left hover:bg-white/5 ${
+                      className={`m3-btn flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-white/5 ${
                         checked ? 'line-through opacity-50' : ''
                       }`}
                     >
                       <span
-                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border-2 transition-colors ${
                           checked
-                            ? 'animate-check-pop border-herb bg-herb text-white'
-                            : 'border-white/30 bg-transparent'
+                            ? 'animate-check-pop border-[#A8C7FA] bg-[#A8C7FA] text-[#062E6F]'
+                            : 'border-white/35 bg-transparent'
                         }`}
                       >
-                        {checked && <Check className="h-3 w-3" />}
+                        {checked && <Check className="h-3 w-3 stroke-[3]" />}
                       </span>
                       <span>
                         {formatted.quantity && (
-                          <strong className="mr-1.5 font-semibold text-white">
+                          <strong className="mr-1.5 font-mono font-semibold text-white">
                             {formatted.quantity}
                           </strong>
                         )}
-                        <span className="text-slate-200">{formatted.rest}</span>
+                        <span className="text-[#E2E2E9]">{formatted.rest}</span>
                       </span>
                     </button>
                   </li>
@@ -282,10 +297,10 @@ export function CookModeOverlay({
         )}
       </div>
 
-      {/* Step Navigation Footer */}
+      {/* Material 3 Dark Bottom Action Bar */}
       <footer
         style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
-        className="flex items-center justify-between gap-4 border-t border-white/10 px-4 py-4 sm:px-8"
+        className="flex items-center justify-between gap-4 border-t border-white/10 bg-[#1D2026] px-4 py-4 sm:px-8"
       >
         <button
           type="button"
@@ -304,11 +319,11 @@ export function CookModeOverlay({
               type="button"
               onClick={() => setStepIndex(idx)}
               aria-label={`Go to step ${idx + 1}`}
-              className={`h-2.5 rounded-full transition-all duration-300 ease-m3 ${
+              className={`h-2.5 rounded-full transition-all duration-300 ease-m3-emphasized ${
                 idx === stepIndex
-                  ? 'w-8 bg-terracotta'
+                  ? 'w-8 bg-[#A8C7FA]'
                   : checkedSteps.has(idx)
-                    ? 'w-2.5 bg-herb'
+                    ? 'w-2.5 bg-[#6DD58C]'
                     : 'w-2.5 bg-white/25 hover:bg-white/50'
               }`}
             />
@@ -324,7 +339,7 @@ export function CookModeOverlay({
               onClose();
             }
           }}
-          className="m3-btn inline-flex items-center gap-2 rounded-full bg-terracotta px-5 py-3 text-sm font-medium text-white hover:bg-terracotta-hover"
+          className="m3-btn inline-flex items-center gap-2 rounded-full bg-[#A8C7FA] px-6 py-3 text-sm font-semibold text-[#062E6F] shadow-card hover:bg-[#D3E3FD]"
         >
           {stepIndex < recipe.steps.length - 1 ? (
             <>

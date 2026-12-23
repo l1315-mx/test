@@ -293,10 +293,10 @@ export function SettingsModal({
       <div className="index-card animate-modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden !rounded-[28px] shadow-2xl">
         <header className="index-card-header flex items-center justify-between px-6 py-4">
           <div>
-            <span className="block font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-herb">
-              RECIPE BOX ADMINISTRATION
+            <span className="block text-xs font-medium text-m3-primary">
+              Recipe box administration
             </span>
-            <h2 className="font-serif text-2xl font-medium text-ink">
+            <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
               Family Settings, Passkeys &amp; Export
             </h2>
           </div>
@@ -304,7 +304,7 @@ export function SettingsModal({
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="m3-btn rounded-full p-2 text-ink-muted hover:bg-card-manila hover:text-ink"
+            className="m3-btn rounded-full p-2 text-ink-muted hover:bg-m3-surface-container-high hover:text-ink"
           >
             <X className="h-5 w-5" />
           </button>
@@ -314,7 +314,7 @@ export function SettingsModal({
           {settingsError && (
             <p
               role="alert"
-              className="rounded-xl border border-terracotta/40 bg-terracotta-soft px-3.5 py-2.5 text-sm text-terracotta"
+              className="rounded-2xl border border-m3-error/25 bg-m3-error-container px-4 py-3 text-sm font-medium text-m3-on-error-container"
             >
               {settingsError}
             </p>
@@ -322,26 +322,26 @@ export function SettingsModal({
 
           {/* Cookbook Title & Join Code */}
           <section>
-            <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
+            <div className="flex items-center gap-2 text-sm font-semibold text-m3-primary">
               <KeyRound className="h-4 w-4" />
               Recipe Box &amp; Family Join Code
             </div>
 
             <form onSubmit={handleSaveSettings} className="mt-3 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-ink">Recipe Box Name</label>
+                <label className="block text-xs font-medium text-ink-muted">Recipe Box Name</label>
                 <input
                   type="text"
                   required
                   maxLength={80}
                   value={cookbookName}
                   onChange={(e) => setCookbookName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-paper-border bg-white px-3.5 py-2 text-sm text-ink"
+                  className="m3-input mt-1 w-full px-3.5 py-2.5 text-sm text-ink"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-ink">
+                <label className="block text-xs font-medium text-ink-muted">
                   Shared Family Join Code
                 </label>
                 <div className="mt-1 flex gap-2">
@@ -352,12 +352,12 @@ export function SettingsModal({
                     maxLength={40}
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value)}
-                    className="flex-1 rounded-xl border border-paper-border bg-white px-3.5 py-2 font-mono text-sm text-ink"
+                    className="m3-input flex-1 px-3.5 py-2.5 font-mono text-sm text-ink"
                   />
                   <button
                     type="button"
                     onClick={handleCopyCode}
-                    className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-card-manila px-4 py-2 text-xs font-semibold text-ink hover:bg-[#E4EBF5]"
+                    className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-m3-secondary-container px-4 py-2 text-xs font-semibold text-m3-on-secondary-container"
                   >
                     {copiedCode ? (
                       <>
@@ -381,12 +381,12 @@ export function SettingsModal({
                 <button
                   type="submit"
                   disabled={savingSettings}
-                  className="m3-btn rounded-full bg-terracotta px-5 py-2 text-xs font-semibold text-white shadow-card hover:bg-terracotta-hover disabled:opacity-60"
+                  className="m3-btn rounded-full bg-m3-primary px-5 py-2.5 text-xs font-semibold text-white shadow-card hover:bg-m3-primary-hover disabled:opacity-60"
                 >
                   {savingSettings ? 'Saving…' : 'Save Settings'}
                 </button>
                 {settingsSaved && (
-                  <span className="font-mono text-xs font-bold text-herb">Saved!</span>
+                  <span className="text-xs font-semibold text-herb">Saved!</span>
                 )}
               </div>
             </form>
@@ -394,7 +394,7 @@ export function SettingsModal({
 
           {/* Passkeys & Devices */}
           <section className="border-t border-paper-border pt-6">
-            <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
+            <div className="flex items-center gap-2 text-sm font-semibold text-m3-primary">
               <Fingerprint className="h-4 w-4" />
               Your Passkeys ({passkeys.length})
             </div>
@@ -409,12 +409,12 @@ export function SettingsModal({
                 value={deviceLabel}
                 onChange={(e) => setDeviceLabel(e.target.value)}
                 placeholder="Device label (e.g., Kitchen iPad, iPhone)"
-                className="flex-1 rounded-xl border border-paper-border bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                className="m3-input flex-1 px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
               />
               <button
                 type="submit"
                 disabled={addingPasskey}
-                className="m3-btn inline-flex items-center justify-center gap-1.5 rounded-full bg-herb px-5 py-2 text-xs font-semibold text-white shadow-card hover:bg-herb-hover disabled:opacity-50"
+                className="m3-btn inline-flex items-center justify-center gap-1.5 rounded-full bg-m3-primary px-5 py-2 text-xs font-semibold text-white shadow-card hover:bg-m3-primary-hover disabled:opacity-50"
               >
                 {addingPasskey ? (
                   <>
@@ -431,7 +431,7 @@ export function SettingsModal({
             </form>
 
             {passkeyMessage && (
-              <p className="mt-2 font-mono text-xs font-bold text-herb">{passkeyMessage}</p>
+              <p className="mt-2 text-xs font-semibold text-herb">{passkeyMessage}</p>
             )}
 
             <ul className="mt-3 divide-y divide-paper-border overflow-hidden rounded-2xl border border-paper-border bg-white">
@@ -441,12 +441,12 @@ export function SettingsModal({
                     <p className="font-medium text-ink">
                       {pk.label}{' '}
                       {pk.backedUp && (
-                        <span className="ml-1.5 rounded-full bg-herb-soft px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-herb">
+                        <span className="ml-1.5 rounded-full bg-herb-soft px-2 py-0.5 text-[11px] font-medium text-herb">
                           Synced
                         </span>
                       )}
                     </p>
-                    <p className="font-mono text-[11px] text-ink-subtle">
+                    <p className="text-xs text-ink-subtle">
                       Added {new Date(pk.createdAt).toLocaleDateString()} · Last used{' '}
                       {new Date(pk.lastUsedAt).toLocaleDateString()}
                     </p>
@@ -461,7 +461,7 @@ export function SettingsModal({
                         : `Remove ${pk.label}`
                     }
                     aria-label={`Remove passkey ${pk.label}`}
-                    className="m3-btn rounded-full p-2 text-ink-subtle hover:bg-terracotta-soft hover:text-terracotta disabled:opacity-30"
+                    className="m3-btn rounded-full p-2 text-ink-subtle hover:bg-m3-error-container hover:text-m3-error disabled:opacity-30"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -473,12 +473,12 @@ export function SettingsModal({
           {/* Offline Access (iPad & iPhone) */}
           <section className="border-t border-paper-border pt-6">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
+              <div className="flex items-center gap-2 text-sm font-semibold text-m3-primary">
                 <Smartphone className="h-4 w-4" />
                 Offline Access (iPad &amp; iPhone)
               </div>
               {isOffline && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-terracotta-soft px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-terracotta">
+                <span className="inline-flex items-center gap-1 rounded-full bg-m3-error-container px-2.5 py-0.5 text-[11px] font-medium text-m3-on-error-container">
                   <WifiOff className="h-3 w-3" />
                   Currently Offline
                 </span>
@@ -495,12 +495,12 @@ export function SettingsModal({
                 type="button"
                 disabled={prefetching || isOffline}
                 onClick={handlePrefetchMedia}
-                className="m3-btn inline-flex items-center gap-2 rounded-full border border-paper-border bg-white px-4 py-2 text-xs font-semibold text-ink hover:bg-card-manila disabled:opacity-50"
+                className="m3-btn inline-flex items-center gap-2 rounded-full border border-m3-outline-variant bg-white px-4 py-2 text-xs font-semibold text-ink hover:bg-m3-surface-container-high disabled:opacity-50"
               >
                 {prefetching ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-herb" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-m3-primary" />
                 ) : (
-                  <CloudDownload className="h-3.5 w-3.5 text-herb" />
+                  <CloudDownload className="h-3.5 w-3.5 text-m3-primary" />
                 )}
                 Save All Photos &amp; Scans Offline
               </button>
@@ -517,7 +517,7 @@ export function SettingsModal({
                       setSyncingNow(false);
                     }
                   }}
-                  className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-terracotta px-4 py-2 text-xs font-semibold text-white shadow-card hover:bg-terracotta-hover disabled:opacity-50"
+                  className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-m3-primary px-4 py-2 text-xs font-semibold text-white shadow-card hover:bg-m3-primary-hover disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${syncingNow ? 'animate-spin' : ''}`} />
                   Sync {pendingSyncCount} Pending
@@ -526,22 +526,21 @@ export function SettingsModal({
             </div>
 
             {prefetchProgress && (
-              <p className="mt-2 font-mono text-xs font-bold text-herb">{prefetchProgress}</p>
+              <p className="mt-2 text-xs font-semibold text-herb">{prefetchProgress}</p>
             )}
 
-            <p className="mt-3 rounded-2xl bg-card-manila px-4 py-3 text-xs leading-relaxed text-ink-muted">
-              <strong className="font-mono uppercase text-ink">iPad / iPhone Tip:</strong> In
-              Safari, tap the <strong>Share</strong> icon and choose{' '}
-              <strong>Add to Home Screen</strong> to install this recipe box as a full-screen
-              offline kitchen app.
+            <p className="mt-3 rounded-2xl bg-m3-surface-container px-4 py-3 text-xs leading-relaxed text-ink-muted">
+              <strong className="font-semibold text-ink">iPad / iPhone Tip:</strong> In Safari, tap
+              the <strong>Share</strong> icon and choose <strong>Add to Home Screen</strong> to
+              install this recipe box as a full-screen offline kitchen app.
             </p>
           </section>
 
           {/* Custom Collections */}
           <section className="border-t border-paper-border pt-6">
-            <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
+            <div className="flex items-center gap-2 text-sm font-semibold text-m3-primary">
               <FolderPlus className="h-4 w-4" />
-              Divider Tabs &amp; Collections
+              Collections &amp; Tabs
             </div>
 
             <form
@@ -554,7 +553,7 @@ export function SettingsModal({
                 value={newColName}
                 onChange={(e) => setNewColName(e.target.value)}
                 placeholder="Tab name (e.g., Thanksgiving)"
-                className="flex-1 rounded-xl border border-paper-border bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                className="m3-input flex-1 px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
               />
               <input
                 type="text"
@@ -562,12 +561,12 @@ export function SettingsModal({
                 value={newColDesc}
                 onChange={(e) => setNewColDesc(e.target.value)}
                 placeholder="Short note (optional)"
-                className="flex-1 rounded-xl border border-paper-border bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                className="m3-input flex-1 px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
               />
               <button
                 type="submit"
                 disabled={savingCol || !newColName.trim()}
-                className="m3-btn rounded-full bg-terracotta px-5 py-2 text-xs font-semibold text-white shadow-card hover:bg-terracotta-hover disabled:opacity-50"
+                className="m3-btn rounded-full bg-m3-primary px-5 py-2 text-xs font-semibold text-white shadow-card hover:bg-m3-primary-hover disabled:opacity-50"
               >
                 Add Tab
               </button>
@@ -589,27 +588,27 @@ export function SettingsModal({
                     type="button"
                     onClick={() => handleDeleteCollection(col)}
                     aria-label={`Delete collection ${col.name}`}
-                    className="m3-btn rounded-full p-2 text-ink-subtle hover:bg-terracotta-soft hover:text-terracotta"
+                    className="m3-btn rounded-full p-2 text-ink-subtle hover:bg-m3-error-container hover:text-m3-error"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </li>
               ))}
               {collections.length === 0 && (
-                <li className="text-xs italic text-ink-subtle">No divider tabs yet.</li>
+                <li className="text-xs text-ink-subtle">No collections yet.</li>
               )}
             </ul>
           </section>
 
           {/* Export / Backup */}
           <section className="border-t border-paper-border pt-6">
-            <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
+            <div className="flex items-center gap-2 text-sm font-semibold text-m3-primary">
               <Download className="h-4 w-4" />
               Download &amp; Backup Your Recipe Box
             </div>
             <p className="mt-1.5 text-sm text-ink-muted">
-              Keep an offline copy of all {recipes.length} recipe cards, divider tabs, and cook
-              notes anytime.
+              Keep an offline copy of all {recipes.length} recipe cards, collections, and cook notes
+              anytime.
             </p>
             <div className="mt-3 flex flex-wrap gap-3">
               <button
@@ -617,9 +616,9 @@ export function SettingsModal({
                 onClick={() =>
                   exportCookbookMarkdown(status.cookbookName, recipes, collections, cookNotes)
                 }
-                className="m3-btn inline-flex items-center gap-2 rounded-full border border-paper-border bg-white px-4 py-2.5 text-xs font-semibold text-ink hover:bg-card-manila"
+                className="m3-btn inline-flex items-center gap-2 rounded-full border border-m3-outline-variant bg-white px-4 py-2.5 text-xs font-semibold text-ink hover:bg-m3-surface-container-high"
               >
-                <Download className="h-4 w-4 text-terracotta" />
+                <Download className="h-4 w-4 text-m3-primary" />
                 Export Markdown (.md)
               </button>
               <button
@@ -627,7 +626,7 @@ export function SettingsModal({
                 onClick={() =>
                   exportCookbookJson(status.cookbookName, recipes, collections, cookNotes)
                 }
-                className="m3-btn inline-flex items-center gap-2 rounded-full border border-paper-border bg-white px-4 py-2.5 text-xs font-semibold text-ink hover:bg-card-manila"
+                className="m3-btn inline-flex items-center gap-2 rounded-full border border-m3-outline-variant bg-white px-4 py-2.5 text-xs font-semibold text-ink hover:bg-m3-surface-container-high"
               >
                 <Download className="h-4 w-4 text-herb" />
                 Export Full Backup (.json)
@@ -637,7 +636,7 @@ export function SettingsModal({
 
           {/* Family Members */}
           <section className="border-t border-paper-border pt-6">
-            <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-herb">
+            <div className="flex items-center gap-2 text-sm font-semibold text-m3-primary">
               <Users className="h-4 w-4" />
               Family Members ({members.length})
             </div>
@@ -646,11 +645,11 @@ export function SettingsModal({
                 <li key={m.uid} className="flex items-center justify-between px-4 py-3 text-sm">
                   <div>
                     <p className="font-medium text-ink">{m.displayName}</p>
-                    <p className="font-mono text-[11px] text-ink-muted">
+                    <p className="text-xs text-ink-muted">
                       Joined {new Date(m.joinedAt).toLocaleDateString()}
                     </p>
                   </div>
-                  <span className="rounded-full bg-card-manila px-3 py-0.5 font-mono text-[11px] font-bold uppercase text-ink-muted">
+                  <span className="rounded-full bg-m3-surface-container px-3 py-0.5 text-xs font-medium capitalize text-ink-muted">
                     {m.role}
                   </span>
                 </li>
@@ -671,7 +670,7 @@ export function SettingsModal({
             <button
               type="button"
               onClick={onSignOut}
-              className="m3-btn inline-flex items-center gap-1.5 rounded-full border border-paper-border bg-white px-4 py-2 text-xs font-semibold text-terracotta hover:border-terracotta/40 hover:bg-terracotta-soft"
+              className="m3-btn inline-flex items-center gap-1.5 rounded-full border border-m3-outline-variant bg-white px-4 py-2 text-xs font-semibold text-m3-error hover:border-transparent hover:bg-m3-error-container"
             >
               <LogOut className="h-3.5 w-3.5" />
               Sign Out
