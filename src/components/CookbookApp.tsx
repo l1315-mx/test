@@ -486,19 +486,19 @@ export function CookbookApp() {
 
   return (
     <div className="min-h-screen text-ink">
-      {/* Sticky Recipe Box Header */}
+      {/* Sticky Material 3 Top App Bar */}
       <header
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
-        className="no-print sticky top-0 z-30 border-b-2 border-card-red/55 bg-white/95 shadow-sm backdrop-blur"
+        className="no-print sticky top-0 z-30 border-b border-card-red/35 bg-white/95 shadow-sm backdrop-blur-md"
       >
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <button
             type="button"
             onClick={() => setSelectedRecipeId(null)}
-            className="flex items-center gap-3 text-left"
+            className="m3-btn group flex items-center gap-3 rounded-2xl pr-2 text-left"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-[4px] border border-paper-border bg-card-manila text-terracotta shadow-sm">
-              <BookOpen className="h-4 w-4" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-terracotta-soft text-terracotta shadow-sm transition-transform duration-200 ease-m3 group-hover:scale-105">
+              <BookOpen className="h-5 w-5" />
             </span>
             <div>
               <span className="block font-serif text-xl font-medium leading-none text-ink">
@@ -509,13 +509,13 @@ export function CookbookApp() {
                   {recipes.length} {recipes.length === 1 ? 'Card' : 'Cards'}
                 </span>
                 {isOffline && (
-                  <span className="inline-flex items-center gap-1 rounded bg-terracotta-soft px-1.5 py-0.5 text-[10px] font-bold text-terracotta">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-terracotta-soft px-2 py-0.5 text-[10px] font-bold text-terracotta">
                     <WifiOff className="h-2.5 w-2.5" />
                     Offline
                   </span>
                 )}
                 {pendingSyncCount > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded bg-herb-soft px-1.5 py-0.5 text-[10px] font-bold text-herb">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-2 py-0.5 text-[10px] font-bold text-herb">
                     <CloudUpload className="h-2.5 w-2.5" />
                     {pendingSyncCount} pending
                   </span>
@@ -529,7 +529,7 @@ export function CookbookApp() {
               id="add-recipe-btn"
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'manual', recipe: null })}
-              className="inline-flex items-center gap-1.5 rounded-[4px] bg-terracotta px-3.5 py-2 font-mono text-xs font-bold uppercase tracking-[0.08em] text-white shadow-card transition hover:bg-terracotta-hover"
+              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-terracotta px-4 py-2 text-xs font-semibold tracking-wide text-white shadow-card hover:bg-terracotta-hover hover:shadow-card-hover"
             >
               <Plus className="h-4 w-4" />
               <span>New Card</span>
@@ -539,7 +539,7 @@ export function CookbookApp() {
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'scan', recipe: null })}
               title="Transcribe a handwritten recipe card scan"
-              className="inline-flex items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink"
+              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-card-manila px-3.5 py-2 text-xs font-semibold text-ink hover:bg-[#E4EBF5]"
             >
               <FileImage className="h-3.5 w-3.5 text-herb" />
               <span>Scan Card</span>
@@ -549,7 +549,7 @@ export function CookbookApp() {
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'url', recipe: null })}
               title="Import from a recipe website URL"
-              className="inline-flex items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink"
+              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-card-manila px-3.5 py-2 text-xs font-semibold text-ink hover:bg-[#E4EBF5]"
             >
               <Globe className="h-3.5 w-3.5 text-terracotta" />
               <span>URL</span>
@@ -559,7 +559,7 @@ export function CookbookApp() {
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'html', recipe: null })}
               title="Import from an HTML file or pasted HTML"
-              className="inline-flex items-center gap-1.5 rounded-[4px] border border-paper-border bg-card-manila px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.06em] text-ink transition hover:border-ink"
+              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-card-manila px-3.5 py-2 text-xs font-semibold text-ink hover:bg-[#E4EBF5]"
             >
               <FileCode className="h-3.5 w-3.5 text-herb" />
               <span>HTML</span>
@@ -570,7 +570,7 @@ export function CookbookApp() {
               onClick={() => setSettingsOpen(true)}
               aria-label="Family settings, offline storage, passkeys, and export"
               title="Settings, offline storage & export"
-              className="rounded-[4px] border border-paper-border bg-white p-2 text-ink-muted transition hover:border-ink hover:text-ink"
+              className="m3-btn rounded-full p-2.5 text-ink-muted hover:bg-card-manila hover:text-ink"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -580,7 +580,7 @@ export function CookbookApp() {
               onClick={handleSignOut}
               aria-label="Sign out"
               title={`Signed in as ${currentMember.displayName} — Sign out`}
-              className="rounded-[4px] border border-paper-border bg-white p-2 text-ink-muted transition hover:border-ink hover:text-ink"
+              className="m3-btn rounded-full p-2.5 text-ink-muted hover:bg-card-manila hover:text-ink"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -604,29 +604,29 @@ export function CookbookApp() {
           onStartTimer={handleStartTimer}
         />
       ) : (
-        <main className="mx-auto max-w-6xl px-4 pb-28 pt-7 sm:px-6 md:pb-24">
+        <main className="animate-view-enter mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 md:pb-24">
           {dataError && (
             <div
               role="alert"
-              className="index-card mb-6 border-terracotta/50 bg-terracotta-soft px-4 py-3 text-sm text-terracotta"
+              className="index-card animate-view-enter mb-6 border-terracotta/40 bg-terracotta-soft px-4 py-3 text-sm text-terracotta"
             >
               {dataError}
             </div>
           )}
 
-          {/* Recipe-Box Search & Filter Card */}
+          {/* Material 3 Search & Filter Surface */}
           <section aria-label="Search and filter recipes" className="space-y-4">
             <div className="index-card p-3 sm:p-3.5">
-              <div className="flex flex-col gap-2.5 sm:flex-row">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
                 <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
+                  <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
                   <input
                     id="cookbook-search"
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search recipe cards by title, ingredient, tag, or who it's from…"
-                    className="w-full rounded-[4px] border border-paper-border bg-white py-2.5 pl-10 pr-4 text-sm text-ink placeholder:text-ink-subtle"
+                    className="w-full rounded-full border border-transparent bg-[#EFF3F8] py-2.5 pl-11 pr-4 text-sm text-ink transition-all duration-200 ease-m3 placeholder:text-ink-subtle focus:border-card-blue/50 focus:bg-white focus:shadow-card"
                   />
                 </div>
 
@@ -636,12 +636,12 @@ export function CookbookApp() {
                       aria-label="Filter by source"
                       value={activeSource}
                       onChange={(e) => setActiveSource(e.target.value)}
-                      className="rounded-[4px] border border-paper-border bg-card-manila px-3 py-2.5 font-mono text-xs text-ink"
+                      className="m3-btn rounded-full border border-paper-border bg-white px-4 py-2.5 text-xs font-semibold text-ink hover:bg-card-manila"
                     >
-                      <option value="all">FROM: EVERYONE</option>
+                      <option value="all">From: Everyone</option>
                       {availableSources.map((src) => (
                         <option key={src} value={src}>
-                          FROM: {src.toUpperCase()}
+                          From: {src}
                         </option>
                       ))}
                     </select>
@@ -650,10 +650,10 @@ export function CookbookApp() {
                   <button
                     type="button"
                     onClick={() => setIngredientFilterOpen((v) => !v)}
-                    className={`inline-flex items-center gap-2 rounded-[4px] border px-3.5 py-2.5 font-mono text-xs font-bold uppercase tracking-[0.06em] transition ${
+                    className={`m3-btn inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-semibold ${
                       ingredientFilterOpen || selectedIngredients.length > 0
-                        ? 'border-herb bg-herb-soft text-herb'
-                        : 'border-paper-border bg-card-manila text-ink hover:border-ink'
+                        ? 'border-transparent bg-herb-soft text-herb shadow-sm'
+                        : 'border-paper-border bg-white text-ink hover:bg-card-manila'
                     }`}
                   >
                     <Filter className="h-3.5 w-3.5" />
@@ -666,7 +666,7 @@ export function CookbookApp() {
               </div>
 
               {ingredientFilterOpen && (
-                <div className="mt-3 border-t border-paper-border pt-3">
+                <div className="animate-view-enter mt-3 border-t border-paper-border pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h2 className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink">
@@ -682,13 +682,13 @@ export function CookbookApp() {
                         value={ingredientSearch}
                         onChange={(e) => setIngredientSearch(e.target.value)}
                         placeholder="Find ingredient…"
-                        className="rounded-[4px] border border-paper-border bg-white px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-subtle"
+                        className="rounded-full border border-paper-border bg-[#EFF3F8] px-3.5 py-1.5 text-xs text-ink transition focus:bg-white placeholder:text-ink-subtle"
                       />
                       {selectedIngredients.length > 0 && (
                         <button
                           type="button"
                           onClick={() => setSelectedIngredients([])}
-                          className="font-mono text-xs font-bold text-terracotta hover:underline"
+                          className="m3-btn rounded-full px-2.5 py-1 text-xs font-semibold text-terracotta hover:bg-terracotta-soft"
                         >
                           Clear
                         </button>
@@ -704,14 +704,14 @@ export function CookbookApp() {
                           key={name}
                           type="button"
                           onClick={() => toggleIngredientFilter(name)}
-                          className={`rounded-[3px] px-2.5 py-1 font-mono text-xs transition ${
+                          className={`m3-btn rounded-full px-3 py-1 text-xs font-medium ${
                             active
-                              ? 'bg-herb text-white'
-                              : 'border border-paper-border bg-paper text-ink-muted hover:border-ink hover:text-ink'
+                              ? 'bg-herb text-white shadow-sm'
+                              : 'border border-paper-border bg-white text-ink-muted hover:bg-card-manila hover:text-ink'
                           }`}
                         >
                           {name}{' '}
-                          <span className={active ? 'text-white/75' : 'text-ink-subtle'}>
+                          <span className={active ? 'text-white/80' : 'text-ink-subtle'}>
                             ({count})
                           </span>
                         </button>
@@ -736,7 +736,7 @@ export function CookbookApp() {
                       key={ing}
                       type="button"
                       onClick={() => toggleIngredientFilter(ing)}
-                      className="inline-flex items-center gap-1 rounded-[3px] bg-herb px-2.5 py-0.5 font-mono text-xs text-white"
+                      className="m3-btn inline-flex items-center gap-1 rounded-full bg-herb px-3 py-1 text-xs font-medium text-white shadow-sm"
                     >
                       {ing}
                       <X className="h-3 w-3" />
@@ -746,51 +746,45 @@ export function CookbookApp() {
               )}
             </div>
 
-            {/* Index Box Divider Tabs */}
-            <div className="border-b-2 border-[#CBD3DF] pt-1">
-              <div className="flex items-end gap-1.5 overflow-x-auto px-1">
-                <button
-                  type="button"
-                  onClick={() => setActiveCollectionId('all')}
-                  className={`divider-tab shrink-0 px-4 py-2 font-mono text-xs font-bold uppercase tracking-[0.1em] ${
-                    activeCollectionId === 'all'
-                      ? 'divider-tab-active -mb-[2px] pb-2.5 text-terracotta'
-                      : ''
-                  }`}
-                >
-                  All Cards ({recipes.length})
-                </button>
-                {collections.map((col) => {
-                  const count = recipes.filter((r) => r.collections.includes(col.id)).length;
-                  return (
-                    <button
-                      key={col.id}
-                      type="button"
-                      onClick={() => setActiveCollectionId(col.id)}
-                      className={`divider-tab shrink-0 px-4 py-2 font-mono text-xs font-bold uppercase tracking-[0.1em] ${
-                        activeCollectionId === col.id
-                          ? 'divider-tab-active -mb-[2px] pb-2.5 text-terracotta'
-                          : ''
-                      }`}
-                    >
-                      {col.name} ({count})
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(true)}
-                  className="mb-1 ml-1 shrink-0 rounded-[4px] border border-dashed border-[#C4CCD8] px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-ink-muted transition hover:border-ink hover:text-ink"
-                >
-                  + Divider Tab
-                </button>
-              </div>
+            {/* Material 3 Collection Filter Chip Rail */}
+            <div className="flex items-center gap-2 overflow-x-auto py-1">
+              <button
+                type="button"
+                onClick={() => setActiveCollectionId('all')}
+                className={`divider-tab shrink-0 px-4 py-1.5 text-xs font-semibold ${
+                  activeCollectionId === 'all' ? 'divider-tab-active' : ''
+                }`}
+              >
+                All Cards ({recipes.length})
+              </button>
+              {collections.map((col) => {
+                const count = recipes.filter((r) => r.collections.includes(col.id)).length;
+                return (
+                  <button
+                    key={col.id}
+                    type="button"
+                    onClick={() => setActiveCollectionId(col.id)}
+                    className={`divider-tab shrink-0 px-4 py-1.5 text-xs font-semibold ${
+                      activeCollectionId === col.id ? 'divider-tab-active' : ''
+                    }`}
+                  >
+                    {col.name} ({count})
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="m3-btn ml-0.5 shrink-0 rounded-full border border-dashed border-[#C4C7C5] bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-ink-muted hover:border-ink hover:bg-card-manila hover:text-ink"
+              >
+                + Divider Tab
+              </button>
             </div>
           </section>
 
           {/* 3x5 Index Card Grid */}
           {filteredRecipes.length === 0 ? (
-            <div className="index-card mt-10 overflow-hidden shadow-stack">
+            <div className="index-card animate-card-enter mt-8 overflow-hidden shadow-stack">
               <div className="index-card-header px-6 py-4 text-center">
                 <span className="font-mono text-xs uppercase tracking-[0.14em] text-ink-subtle">
                   RECIPE BOX INDEX
@@ -816,7 +810,7 @@ export function CookbookApp() {
                         setActiveSource('all');
                         setSelectedIngredients([]);
                       }}
-                      className="rounded-[4px] border border-paper-border bg-white px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider text-ink hover:border-ink"
+                      className="m3-btn rounded-full border border-paper-border bg-white px-5 py-2.5 text-xs font-semibold text-ink hover:bg-card-manila"
                     >
                       Clear all filters
                     </button>
@@ -827,7 +821,7 @@ export function CookbookApp() {
                         onClick={() =>
                           setEditorState({ open: true, mode: 'manual', recipe: null })
                         }
-                        className="rounded-[4px] bg-terracotta px-4 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-white hover:bg-terracotta-hover"
+                        className="m3-btn rounded-full bg-terracotta px-5 py-2.5 text-xs font-semibold text-white shadow-card hover:bg-terracotta-hover hover:shadow-card-hover"
                       >
                         Write First Card
                       </button>
@@ -836,7 +830,7 @@ export function CookbookApp() {
                         onClick={() =>
                           setEditorState({ open: true, mode: 'scan', recipe: null })
                         }
-                        className="rounded-[4px] border border-paper-border bg-card-manila px-4 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-ink hover:border-ink"
+                        className="m3-btn rounded-full bg-card-manila px-5 py-2.5 text-xs font-semibold text-ink hover:bg-[#E4EBF5]"
                       >
                         Scan a Card
                       </button>
@@ -859,13 +853,14 @@ export function CookbookApp() {
                     onClick={() => setSelectedRecipeId(recipe.id)}
                     role="button"
                     tabIndex={0}
+                    style={{ animationDelay: `${Math.min(idx * 45, 360)}ms` }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         setSelectedRecipeId(recipe.id);
                       }
                     }}
-                    className="index-card group flex cursor-pointer flex-col overflow-hidden transition duration-200 hover:-translate-y-1 hover:shadow-card-hover"
+                    className="index-card animate-card-enter group flex cursor-pointer flex-col overflow-hidden transition-all duration-300 ease-m3 hover:-translate-y-1 hover:shadow-card-hover active:scale-[0.99]"
                   >
                     <div className="index-card-header px-5 pb-3 pt-3.5">
                       <div className="flex items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-subtle">
@@ -874,12 +869,12 @@ export function CookbookApp() {
                         </span>
                         <div className="flex shrink-0 items-center gap-2">
                           {isPendingLocal && (
-                            <span className="inline-flex items-center gap-1 rounded-[3px] bg-terracotta-soft px-1.5 py-0.5 text-[10px] font-bold text-terracotta">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-terracotta-soft px-2 py-0.5 text-[10px] font-bold text-terracotta">
                               PENDING SYNC
                             </span>
                           )}
                           {recipe.scanMediaIds.length > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-[3px] border border-herb/30 bg-herb-soft px-1.5 py-0.5 text-[10px] font-bold text-herb">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-2 py-0.5 text-[10px] font-bold text-herb">
                               <FileImage className="h-2.5 w-2.5" />
                               SCAN
                             </span>
@@ -888,7 +883,7 @@ export function CookbookApp() {
                         </div>
                       </div>
 
-                      <h2 className="mt-1 line-clamp-1 font-serif text-2xl font-medium text-ink transition group-hover:text-terracotta">
+                      <h2 className="mt-1 line-clamp-1 font-serif text-2xl font-medium text-ink transition-colors duration-200 group-hover:text-terracotta">
                         {recipe.title}
                       </h2>
                     </div>
@@ -923,13 +918,13 @@ export function CookbookApp() {
                         </div>
 
                         {(recipe.heroImageUrl || recipe.heroMediaId) && (
-                          <div className="card-photo-frame w-28 shrink-0 rotate-1 transition duration-200 group-hover:rotate-0 sm:w-32">
-                            <div className="aspect-[4/3] overflow-hidden bg-paper-warm">
+                          <div className="card-photo-frame w-28 shrink-0 sm:w-32">
+                            <div className="aspect-[4/3] overflow-hidden rounded-[9px] bg-paper-warm">
                               <MediaImage
                                 mediaId={recipe.heroMediaId || undefined}
                                 imageUrl={recipe.heroImageUrl || undefined}
                                 alt={recipe.title}
-                                className="h-full w-full object-cover"
+                                className="h-full w-full object-cover transition-transform duration-300 ease-m3 group-hover:scale-[1.04]"
                               />
                             </div>
                           </div>
@@ -942,7 +937,7 @@ export function CookbookApp() {
                             <span key={tag}>#{tag}</span>
                           ))}
                         </div>
-                        <span className="shrink-0 font-bold uppercase tracking-wider text-terracotta opacity-80 transition group-hover:opacity-100">
+                        <span className="shrink-0 font-bold uppercase tracking-wider text-terracotta opacity-85 transition-all duration-200 ease-m3 group-hover:translate-x-0.5 group-hover:opacity-100">
                           Open Card →
                         </span>
                       </div>
@@ -955,56 +950,66 @@ export function CookbookApp() {
         </main>
       )}
 
-      {/* Mobile Bottom Control Bar (Phones Only; Tablets & Laptops use Top Header) */}
+      {/* Material 3 Bottom Navigation Bar (Phones Only; Tablets & Laptops use Top App Bar) */}
       {!selectedRecipe && (
         <nav
           aria-label="Mobile recipe box controls"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-          className="no-print fixed inset-x-0 bottom-0 z-30 border-t-2 border-card-red/55 bg-white/95 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur md:hidden"
+          className="no-print animate-slide-up fixed inset-x-0 bottom-0 z-30 border-t border-paper-border bg-white/95 shadow-[0_-2px_12px_rgba(60,64,67,0.08)] backdrop-blur-md md:hidden"
         >
-          <div className="mx-auto grid max-w-lg grid-cols-5 items-center gap-1 px-2 py-2">
+          <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 py-2">
             <button
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'manual', recipe: null })}
-              className="flex flex-col items-center justify-center gap-1 rounded-[4px] bg-terracotta px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-white shadow-sm active:bg-terracotta-hover"
+              className="m3-btn group flex flex-col items-center justify-center gap-1 py-0.5 text-[11px] font-semibold text-terracotta"
             >
-              <Plus className="h-4 w-4" />
+              <span className="flex h-8 w-14 items-center justify-center rounded-full bg-terracotta text-white shadow-sm transition-colors group-active:bg-terracotta-hover">
+                <Plus className="h-4 w-4" />
+              </span>
               <span>New</span>
             </button>
 
             <button
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'scan', recipe: null })}
-              className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+              className="m3-btn group flex flex-col items-center justify-center gap-1 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
             >
-              <FileImage className="h-4 w-4 text-herb" />
+              <span className="flex h-8 w-14 items-center justify-center rounded-full transition-colors group-hover:bg-card-manila group-active:bg-[#DCE4F0]">
+                <FileImage className="h-4 w-4 text-herb" />
+              </span>
               <span>Scan</span>
             </button>
 
             <button
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'url', recipe: null })}
-              className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+              className="m3-btn group flex flex-col items-center justify-center gap-1 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
             >
-              <Globe className="h-4 w-4 text-terracotta" />
+              <span className="flex h-8 w-14 items-center justify-center rounded-full transition-colors group-hover:bg-card-manila group-active:bg-[#DCE4F0]">
+                <Globe className="h-4 w-4 text-terracotta" />
+              </span>
               <span>URL</span>
             </button>
 
             <button
               type="button"
               onClick={() => setEditorState({ open: true, mode: 'html', recipe: null })}
-              className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+              className="m3-btn group flex flex-col items-center justify-center gap-1 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
             >
-              <FileCode className="h-4 w-4 text-herb" />
+              <span className="flex h-8 w-14 items-center justify-center rounded-full transition-colors group-hover:bg-card-manila group-active:bg-[#DCE4F0]">
+                <FileCode className="h-4 w-4 text-herb" />
+              </span>
               <span>HTML</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="flex flex-col items-center justify-center gap-1 rounded-[4px] px-1.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink active:bg-card-manila"
+              className="m3-btn group flex flex-col items-center justify-center gap-1 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
             >
-              <Settings className="h-4 w-4 text-ink-muted" />
+              <span className="flex h-8 w-14 items-center justify-center rounded-full transition-colors group-hover:bg-card-manila group-active:bg-[#DCE4F0]">
+                <Settings className="h-4 w-4 text-ink-muted" />
+              </span>
               <span>Settings</span>
             </button>
           </div>

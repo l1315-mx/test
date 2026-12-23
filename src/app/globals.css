@@ -5,14 +5,13 @@
 @layer base {
   html {
     scroll-behavior: smooth;
-    background-color: #F7F8FA;
-    color: #181A1F;
+    background-color: #F8F9FA;
+    color: #1F1F1F;
   }
 
   body {
-    background-color: #F7F8FA;
-    background-image: linear-gradient(180deg, #FFFFFF 0%, #F5F7FA 100%);
-    color: #181A1F;
+    background-color: #F8F9FA;
+    color: #1F1F1F;
   }
 
   button:focus-visible,
@@ -20,28 +19,93 @@
   input:focus-visible,
   textarea:focus-visible,
   select:focus-visible {
-    outline: 2px solid #C83E3E;
+    outline: 2px solid #1A73E8;
     outline-offset: 2px;
   }
 }
 
+/* Material Design 3 Motion Keyframes */
+@keyframes m3-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes m3-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes m3-view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes m3-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes m3-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes m3-check-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  55% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 @layer components {
-  /* Pure White Traditional 3x5 Index Card Surface */
+  /* Material Design 3 Pure White 3x5 Index Card */
   .index-card {
     background-color: #FFFFFF;
-    border: 1px solid #DCE1E8;
-    border-radius: 4px;
+    border: 1px solid #E0E3E7;
+    border-radius: 16px;
     box-shadow:
-      0 1px 0 #E4E8EE,
-      0 2px 5px rgba(15, 23, 42, 0.05),
-      0 6px 14px -6px rgba(15, 23, 42, 0.06);
+      0 1px 2px rgba(60, 64, 67, 0.1),
+      0 1px 3px 1px rgba(60, 64, 67, 0.06);
   }
 
   /* Iconic 3x5 crimson double horizontal header rule */
   .index-card-header {
     background-color: #FFFFFF;
-    border-bottom: 2px solid rgba(208, 74, 74, 0.72);
-    box-shadow: 0 3px 0 0 #FFFFFF, 0 4px 0 0 rgba(208, 74, 74, 0.25);
+    border-bottom: 2px solid rgba(217, 48, 37, 0.72);
+    box-shadow: 0 3px 0 0 #FFFFFF, 0 4px 0 0 rgba(217, 48, 37, 0.22);
   }
 
   /* Classic pale-blue horizontal ruled lines (32px rhythm) on pure white */
@@ -51,8 +115,8 @@
       to bottom,
       transparent 0px,
       transparent 31px,
-      rgba(108, 164, 214, 0.38) 31px,
-      rgba(108, 164, 214, 0.38) 32px
+      rgba(66, 133, 244, 0.24) 31px,
+      rgba(66, 133, 244, 0.24) 32px
     );
     background-position: 0 6px;
   }
@@ -64,57 +128,99 @@
       to bottom,
       transparent 0px,
       transparent 27px,
-      rgba(108, 164, 214, 0.36) 27px,
-      rgba(108, 164, 214, 0.36) 28px
+      rgba(66, 133, 244, 0.22) 27px,
+      rgba(66, 133, 244, 0.22) 28px
     );
     background-position: 0 4px;
   }
 
-  /* Subtle red left margin line */
-  .index-card-margin {
-    position: relative;
-  }
-  .index-card-margin::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 2.25rem;
-    width: 1px;
-    background-color: rgba(208, 74, 74, 0.2);
-    pointer-events: none;
-  }
-
-  /* Crisp white index-box divider tab */
+  /* Material Design 3 Filter Chip / Collection Tab */
   .divider-tab {
-    border: 1px solid #D7DDE6;
-    border-bottom: none;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
-    background-color: #F2F5F9;
-    color: #4E5563;
-    transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+    border: 1px solid #DADCE0;
+    border-radius: 9999px;
+    background-color: #FFFFFF;
+    color: #444746;
+    transition:
+      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      border-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1),
+      transform 140ms cubic-bezier(0.2, 0, 0, 1),
+      box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
   }
   .divider-tab:hover {
-    background-color: #FAFBFD;
-    color: #181A1F;
+    background-color: #EFF3F8;
+    border-color: #C4C7C5;
+    color: #1F1F1F;
+  }
+  .divider-tab:active {
+    transform: scale(0.96);
   }
   .divider-tab-active {
-    background-color: #FFFFFF;
-    color: #181A1F;
-    border-color: #CBD3DF;
-    position: relative;
-    z-index: 2;
-    box-shadow: 0 -1px 3px rgba(15, 23, 42, 0.04);
+    background-color: #FCE8E6;
+    border-color: transparent;
+    color: #A50E0E;
+    box-shadow: 0 1px 2px rgba(60, 64, 67, 0.12);
+  }
+  .divider-tab-active:hover {
+    background-color: #FAD2CF;
+    color: #A50E0E;
   }
 
-  /* Framed clipped photo look on a white index card */
+  /* Material 3 Framed Dish Photo */
   .card-photo-frame {
     background-color: #FFFFFF;
-    padding: 4px;
-    border: 1px solid #DDE2EA;
-    border-radius: 2px;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    padding: 3px;
+    border: 1px solid #E0E3E7;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(60, 64, 67, 0.12);
+  }
+
+  /* Material 3 tactile press & state transition */
+  .m3-btn {
+    transition:
+      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      border-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1),
+      box-shadow 180ms cubic-bezier(0.2, 0, 0, 1),
+      transform 140ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .m3-btn:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  /* Material Motion utility classes */
+  .animate-backdrop-enter {
+    animation: m3-fade-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  .animate-card-enter {
+    animation: m3-card-enter 380ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  .animate-view-enter {
+    animation: m3-view-enter 300ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  .animate-modal-enter {
+    animation: m3-modal-enter 280ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  .animate-slide-up {
+    animation: m3-slide-up 300ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  .animate-check-pop {
+    animation: m3-check-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-backdrop-enter,
+  .animate-card-enter,
+  .animate-view-enter,
+  .animate-modal-enter,
+  .animate-slide-up,
+  .animate-check-pop {
+    animation: none !important;
+  }
+  .m3-btn,
+  .divider-tab {
+    transition: none !important;
   }
 }
 
@@ -149,12 +255,12 @@
   .index-card {
     box-shadow: none !important;
     border: 1.5px solid #999999 !important;
-    border-radius: 2px !important;
+    border-radius: 4px !important;
     background-color: #ffffff !important;
   }
 
   .index-card-header {
-    border-bottom: 2px solid #d04a4a !important;
+    border-bottom: 2px solid #d93025 !important;
     box-shadow: none !important;
     background-color: #ffffff !important;
   }
@@ -164,8 +270,8 @@
       to bottom,
       transparent 0px,
       transparent 23px,
-      rgba(108, 164, 214, 0.34) 23px,
-      rgba(108, 164, 214, 0.34) 24px
+      rgba(66, 133, 244, 0.28) 23px,
+      rgba(66, 133, 244, 0.28) 24px
     ) !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

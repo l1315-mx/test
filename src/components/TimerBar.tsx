@@ -24,15 +24,15 @@ export function TimerBar({
   return (
     <aside
       aria-label="Active kitchen timers"
-      className="no-print fixed bottom-24 left-4 right-4 z-40 flex flex-col gap-2 md:bottom-4 md:left-auto md:right-4 md:w-80"
+      className="no-print fixed bottom-24 left-4 right-4 z-40 flex flex-col gap-2.5 md:bottom-5 md:left-auto md:right-5 md:w-80"
     >
       {timers.map((timer) => (
         <div
           key={timer.id}
-          className={`flex items-center justify-between gap-3 rounded-[4px] border px-4 py-3 shadow-editorial transition-colors ${
+          className={`animate-slide-up flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-editorial transition-colors duration-200 ease-m3 ${
             timer.finished
               ? 'animate-pulse border-terracotta bg-terracotta text-white'
-              : 'border-paper-border border-t-2 border-t-card-red bg-card-ivory text-ink'
+              : 'border-paper-border border-t-[3px] border-t-card-red bg-white text-ink'
           }`}
         >
           <div className="min-w-0 flex-1">
@@ -59,7 +59,7 @@ export function TimerBar({
                   type="button"
                   onClick={() => onToggle(timer.id)}
                   aria-label={timer.running ? 'Pause timer' : 'Resume timer'}
-                  className="rounded p-1.5 text-ink hover:bg-card-manila"
+                  className="m3-btn rounded-full p-2 text-ink hover:bg-card-manila"
                 >
                   {timer.running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                 </button>
@@ -68,7 +68,7 @@ export function TimerBar({
                   onClick={() => onAddMinute(timer.id)}
                   title="Add 1 minute"
                   aria-label="Add 1 minute"
-                  className="rounded px-1.5 py-1 font-mono text-xs font-bold text-ink-muted hover:bg-card-manila hover:text-ink"
+                  className="m3-btn rounded-full px-2 py-1 font-mono text-xs font-bold text-ink-muted hover:bg-card-manila hover:text-ink"
                 >
                   <Plus className="inline h-3 w-3" />1m
                 </button>
@@ -79,7 +79,7 @@ export function TimerBar({
               onClick={() => onReset(timer.id)}
               title="Reset timer"
               aria-label="Reset timer"
-              className={`rounded p-1.5 ${
+              className={`m3-btn rounded-full p-2 ${
                 timer.finished
                   ? 'text-white/90 hover:bg-white/20'
                   : 'text-ink-muted hover:bg-card-manila hover:text-ink'
@@ -92,7 +92,7 @@ export function TimerBar({
               onClick={() => onDismiss(timer.id)}
               title="Dismiss timer"
               aria-label="Dismiss timer"
-              className={`rounded p-1.5 ${
+              className={`m3-btn rounded-full p-2 ${
                 timer.finished
                   ? 'text-white/90 hover:bg-white/20'
                   : 'text-ink-muted hover:bg-card-manila hover:text-ink'

@@ -506,15 +506,15 @@ export function RecipeEditorModal({
       role="dialog"
       aria-modal="true"
       aria-label={existingRecipe ? `Edit ${existingRecipe.title}` : 'Add recipe'}
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-3 backdrop-blur-sm sm:p-5"
+      className="no-print animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-3 backdrop-blur-sm sm:p-5"
     >
       <div
-        className={`index-card flex max-h-[94vh] w-full flex-col overflow-hidden shadow-2xl ${
+        className={`index-card animate-modal-enter flex max-h-[94vh] w-full flex-col overflow-hidden !rounded-[28px] shadow-2xl ${
           hasScanWorkspace ? 'max-w-7xl' : 'max-w-3xl'
         }`}
       >
         {/* Modal Header */}
-        <header className="index-card-header flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <header className="index-card-header flex flex-wrap items-center justify-between gap-3 px-6 py-4">
           <div className="flex items-center gap-3">
             <div>
               <span className="block font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-herb">
@@ -528,13 +528,13 @@ export function RecipeEditorModal({
 
           <div className="flex items-center gap-2">
             {!existingRecipe && (
-              <div className="flex rounded-[4px] border border-paper-border bg-card-manila/80 p-0.5 font-mono text-xs font-bold">
+              <div className="flex rounded-full border border-paper-border bg-card-manila p-1 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => setActiveTab('manual')}
-                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 transition ${
+                  className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${
                     activeTab === 'manual'
-                      ? 'bg-ink text-card-ivory'
+                      ? 'bg-terracotta text-white shadow-sm'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
@@ -544,21 +544,21 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('scan')}
-                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 transition ${
+                  className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${
                     activeTab === 'scan'
-                      ? 'bg-ink text-card-ivory'
+                      ? 'bg-terracotta text-white shadow-sm'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
                   <FileImage className="h-3.5 w-3.5" />
-                  Scan Card
+                  Scan
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('url')}
-                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-1.5 transition ${
+                  className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${
                     activeTab === 'url'
-                      ? 'bg-ink text-card-ivory'
+                      ? 'bg-terracotta text-white shadow-sm'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
@@ -568,9 +568,9 @@ export function RecipeEditorModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('html')}
-                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-1.5 transition ${
+                  className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${
                     activeTab === 'html'
-                      ? 'bg-ink text-card-ivory'
+                      ? 'bg-terracotta text-white shadow-sm'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
@@ -584,7 +584,7 @@ export function RecipeEditorModal({
               type="button"
               onClick={onClose}
               aria-label="Close recipe editor"
-              className="rounded p-1.5 text-ink-muted hover:bg-card-manila hover:text-ink"
+              className="m3-btn rounded-full p-2 text-ink-muted hover:bg-card-manila hover:text-ink"
             >
               <X className="h-5 w-5" />
             </button>
@@ -593,7 +593,7 @@ export function RecipeEditorModal({
 
         {/* URL Import Panel */}
         {activeTab === 'url' && (
-          <div className="index-card-ruled overflow-y-auto p-6 sm:p-8">
+          <div className="index-card-ruled animate-view-enter overflow-y-auto p-6 sm:p-8">
             <h3 className="font-serif text-xl font-medium text-ink">
               Import from a recipe website
             </h3>
@@ -609,12 +609,12 @@ export function RecipeEditorModal({
                 value={importUrl}
                 onChange={(e) => setImportUrl(e.target.value)}
                 placeholder="https://example.com/recipes/roasted-chicken"
-                className="flex-1 rounded-[4px] border border-paper-border bg-white px-4 py-3 text-sm text-ink placeholder:text-ink-subtle"
+                className="flex-1 rounded-xl border border-paper-border bg-white px-4 py-3 text-sm text-ink placeholder:text-ink-subtle"
               />
               <button
                 type="submit"
                 disabled={importing}
-                className="inline-flex items-center justify-center gap-2 rounded-[4px] bg-terracotta px-5 py-3 font-mono text-xs font-bold uppercase tracking-wider text-white transition hover:bg-terracotta-hover disabled:opacity-60"
+                className="m3-btn inline-flex items-center justify-center gap-2 rounded-full bg-terracotta px-6 py-3 text-xs font-semibold tracking-wide text-white shadow-card hover:bg-terracotta-hover disabled:opacity-60"
               >
                 {importing ? (
                   <>
@@ -653,7 +653,7 @@ export function RecipeEditorModal({
 
         {/* HTML File & Raw Markup Import Panel */}
         {activeTab === 'html' && (
-          <div className="index-card-ruled overflow-y-auto p-6 sm:p-8">
+          <div className="index-card-ruled animate-view-enter overflow-y-auto p-6 sm:p-8">
             <h3 className="font-serif text-xl font-medium text-ink">
               Import from an HTML file or raw HTML
             </h3>
@@ -664,12 +664,12 @@ export function RecipeEditorModal({
             </p>
 
             {/* Upload .html/.htm file */}
-            <div className="mt-5 rounded-[4px] border-2 border-dashed border-paper-border bg-card-ivory/90 p-5 text-center">
+            <div className="mt-5 rounded-2xl border-2 border-dashed border-paper-border bg-card-ivory/95 p-5 text-center">
               <FileCode className="mx-auto h-8 w-8 text-herb" />
               <p className="mt-2 text-sm font-medium text-ink">
                 Choose a saved recipe webpage or HTML export
               </p>
-              <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-[4px] bg-herb px-4 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-white transition hover:bg-herb-hover">
+              <label className="m3-btn mt-3 inline-flex cursor-pointer items-center gap-2 rounded-full bg-herb px-5 py-2.5 text-xs font-semibold text-white shadow-card hover:bg-herb-hover">
                 {importing ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -702,7 +702,7 @@ export function RecipeEditorModal({
                   value={rawHtmlInput}
                   onChange={(e) => setRawHtmlInput(e.target.value)}
                   placeholder="Paste full page source (<html>...) or a recipe HTML snippet (<h1>...</h1><ul>...</ul><ol>...</ol>)"
-                  className="mt-1.5 w-full rounded-[4px] border border-paper-border bg-white px-3.5 py-2.5 font-mono text-xs leading-relaxed text-ink placeholder:text-ink-subtle"
+                  className="mt-1.5 w-full rounded-xl border border-paper-border bg-white px-3.5 py-2.5 font-mono text-xs leading-relaxed text-ink placeholder:text-ink-subtle"
                 />
               </div>
 
@@ -716,14 +716,14 @@ export function RecipeEditorModal({
                     value={htmlSourceUrl}
                     onChange={(e) => setHtmlSourceUrl(e.target.value)}
                     placeholder="https://... (auto-detected from HTML if present)"
-                    className="mt-1 w-full rounded-[4px] border border-paper-border bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                    className="mt-1 w-full rounded-xl border border-paper-border bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={importing || !rawHtmlInput.trim()}
-                  className="inline-flex items-center justify-center gap-2 rounded-[4px] bg-terracotta px-5 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-white transition hover:bg-terracotta-hover disabled:opacity-50"
+                  className="m3-btn inline-flex items-center justify-center gap-2 rounded-full bg-terracotta px-6 py-2.5 text-xs font-semibold text-white shadow-card hover:bg-terracotta-hover disabled:opacity-50"
                 >
                   {importing ? (
                     <>
@@ -750,7 +750,7 @@ export function RecipeEditorModal({
 
         {/* Scan Upload Empty State */}
         {activeTab === 'scan' && scans.length === 0 && (
-          <div className="overflow-y-auto p-6 sm:p-10">
+          <div className="animate-view-enter overflow-y-auto p-6 sm:p-10">
             <div className="mx-auto max-w-lg rounded-2xl border-2 border-dashed border-paper-border bg-paper-card p-8 text-center">
               <FileImage className="mx-auto h-10 w-10 text-herb" />
               <h3 className="mt-3 font-serif text-xl font-medium text-ink">
@@ -761,7 +761,7 @@ export function RecipeEditorModal({
                 side-by-side with the recipe form so you can transcribe it cleanly while keeping the
                 original scan attached forever.
               </p>
-              <label className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-terracotta px-5 py-3 text-sm font-medium text-white transition hover:bg-terracotta-hover">
+              <label className="m3-btn mt-6 inline-flex cursor-pointer items-center gap-2 rounded-full bg-terracotta px-6 py-3 text-sm font-semibold text-white shadow-card hover:bg-terracotta-hover">
                 <Upload className="h-4 w-4" />
                 Choose Card Photo(s)
                 <input
@@ -1176,7 +1176,7 @@ export function RecipeEditorModal({
                   <button
                     type="button"
                     onClick={handleAddStep}
-                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-paper-border bg-paper-card px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink"
+                    className="m3-btn mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-paper-border bg-white px-4 py-1.5 text-xs font-semibold text-ink hover:bg-card-manila"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Step
@@ -1194,7 +1194,7 @@ export function RecipeEditorModal({
                       value={tagsInput}
                       onChange={(e) => setTagsInput(e.target.value)}
                       placeholder="dinner, chicken, quick, holiday"
-                      className="mt-1.5 w-full rounded-lg border border-paper-border bg-paper-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                      className="mt-1.5 w-full rounded-xl border border-paper-border bg-paper-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
                     />
                   </div>
 
@@ -1211,10 +1211,10 @@ export function RecipeEditorModal({
                               key={col.id}
                               type="button"
                               onClick={() => toggleCollection(col.id)}
-                              className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                              className={`m3-btn rounded-full px-3.5 py-1 text-xs font-semibold ${
                                 active
-                                  ? 'bg-herb text-white'
-                                  : 'border border-paper-border bg-paper-card text-ink-muted hover:border-ink'
+                                  ? 'bg-herb text-white shadow-sm'
+                                  : 'border border-paper-border bg-paper-card text-ink-muted hover:bg-card-manila hover:text-ink'
                               }`}
                             >
                               {col.name}
@@ -1228,11 +1228,11 @@ export function RecipeEditorModal({
               </div>
 
               {/* Sticky Form Footer */}
-              <footer className="flex items-center justify-end gap-3 border-t border-paper-border bg-paper-card px-5 py-3.5">
+              <footer className="flex items-center justify-end gap-2.5 border-t border-paper-border bg-paper-card px-6 py-4">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-lg border border-paper-border px-4 py-2 text-sm font-medium text-ink-muted hover:text-ink"
+                  className="m3-btn rounded-full border border-paper-border bg-white px-5 py-2.5 text-sm font-semibold text-ink-muted hover:bg-card-manila hover:text-ink"
                 >
                   Cancel
                 </button>
@@ -1240,7 +1240,7 @@ export function RecipeEditorModal({
                   id="save-recipe-submit"
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-2 rounded-lg bg-terracotta px-5 py-2 text-sm font-medium text-white transition hover:bg-terracotta-hover disabled:opacity-60"
+                  className="m3-btn inline-flex items-center gap-2 rounded-full bg-terracotta px-6 py-2.5 text-sm font-semibold text-white shadow-card hover:bg-terracotta-hover hover:shadow-card-hover disabled:opacity-60"
                 >
                   {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                   {saving
