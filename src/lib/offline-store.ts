@@ -55,6 +55,9 @@ export type OfflineMutation =
       tempNoteId: string;
       recipeId: string;
       text: string;
+      rating?: number;
+      wouldMakeAgain?: boolean;
+      cookedAt?: string;
       pendingPhoto?: PendingMediaUpload | null;
       createdAt: string;
     };
@@ -318,6 +321,9 @@ export async function syncOfflineMutations(): Promise<{ synced: number; remainin
           body: JSON.stringify({
             recipeId: targetRecipeId,
             text: item.text,
+            rating: item.rating,
+            wouldMakeAgain: item.wouldMakeAgain,
+            cookedAt: item.cookedAt,
             photoMediaId,
           }),
         });

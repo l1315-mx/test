@@ -12,12 +12,34 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       recipeId?: string;
       text?: string;
+      rating?: number;
+      wouldMakeAgain?: boolean;
+      cookedAt?: string;
       photoMediaId?: string;
     };
     const recipeId = (body.recipeId || '').trim().slice(0, 128);
     const text = (body.text || '').trim().slice(0, 2000);
-    if (!recipeId || !text) {
-      return NextResponse.json({ error: 'Recipe ID and note text are required.' }, { status: 400 });
+
+    const rawRating = body.rating;
+    const rating =
+      typeof rawRating === 'number' &&
+      Number.isInteger(rawRating) &&
+      rawRating >= 1 &&
+      rawRating <= 5
+        ? rawRating
+        : undefined;
+
+    const wouldMakeAgain =
+      typeof body.wouldMakeAgain === 'boolean' ? body.wouldMakeAgain : undefined;
+
+    const rawCookedAt = typeof body.cookedAt === 'string' ? body.cookedAt.trim() : '';
+    const cookedAt = /^\d{4}-\d{2}-\d{2}$/.test(rawCookedAt) ? rawCookedAt : undefined;
+
+    if (!recipeId || (!text && rating === undefined)) {
+      return NextResponse.json(
+        { error: 'Please select a star rating or add cook notes.' },
+        { status: 400 }
+      );
     }
 
     const db = getAdminDb();
@@ -26,7 +48,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Recipe not found.' }, { status: 404 });
     }
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       recipeId,
       text,
       photoMediaId: (body.photoMediaId || '').trim().slice(0, 100),
@@ -35,11 +57,14 @@ export async function POST(request: Request) {
       authorPhotoURL: session.member.photoURL || '',
       createdAt: new Date().toISOString(),
     };
+    if (rating !== undefined) payload.rating = rating;
+    if (wouldMakeAgain !== undefined) payload.wouldMakeAgain = wouldMakeAgain;
+    if (cookedAt !== undefined) payload.cookedAt = cookedAt;
 
     const ref = await db.collection('cookNotes').add(payload);
     return NextResponse.json({ id: ref.id, ...payload }, { status: 201 });
   } catch (err) {
     console.error('POST /api/cook-notes error:', err);
-    return NextResponse.json({ error: 'Could not post cook note.' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not save cook review.' }, { status: 500 });
   }
 }

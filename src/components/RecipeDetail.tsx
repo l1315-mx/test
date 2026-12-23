@@ -3,12 +3,14 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Calendar,
   Camera,
   Check,
   ChefHat,
   Clock,
   ExternalLink,
   FileImage,
+  Flame,
   MessageSquarePlus,
   Minus,
   Pencil,
@@ -16,6 +18,9 @@ import {
   Printer,
   RotateCw,
   Scale,
+  Star,
+  ThumbsDown,
+  ThumbsUp,
   Timer,
   Trash2,
   Users,
@@ -23,6 +28,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { formatCookDate, getRecipeCookSummary, RATING_LABELS } from '@/lib/cook-stats';
 import { compressImageFile } from '@/lib/image-compress';
 import { formatScaledIngredient, parseIngredientsText } from '@/lib/ingredients';
 import { enqueueOfflineMutation } from '@/lib/offline-store';
@@ -30,6 +36,14 @@ import { buildStepIngredientMatcher } from '@/lib/step-ingredients';
 import type { CookNote, FamilyMember, Recipe, RecipeCollection } from '@/lib/types';
 import { CookModeOverlay } from './CookModeOverlay';
 import { MediaImage, primeMediaCache } from './MediaImage';
+
+function getTodayLocalDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 interface RecipeDetailProps {
   recipe: Recipe;
@@ -70,6 +84,10 @@ export function RecipeDetail({
   const [scanRotation, setScanRotation] = useState(0);
 
   const [noteText, setNoteText] = useState('');
+  const [reviewRating, setReviewRating] = useState<number>(0);
+  const [hoverRating, setHoverRating] = useState<number>(0);
+  const [wouldMakeAgain, setWouldMakeAgain] = useState<boolean | null>(null);
+  const [cookedAt, setCookedAt] = useState<string>(() => getTodayLocalDate());
   const [notePhotoPreview, setNotePhotoPreview] = useState<{
     dataUrl: string;
     mimeType: 'image/jpeg' | 'image/webp';
@@ -88,8 +106,13 @@ export function RecipeDetail({
     () => buildStepIngredientMatcher(recipe.ingredientsText, scale),
     [recipe.ingredientsText, scale]
   );
+  const cookSummary = useMemo(() => getRecipeCookSummary(notes), [notes]);
   const totalMinutes = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
   const recipeCollections = collections.filter((c) => recipe.collections.includes(c.id));
+
+  const scrollToReviews = () => {
+    document.getElementById('cook-reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const toggleIngredient = (idx: number) => {
     setCheckedIngredients((prev) => {
@@ -123,9 +146,22 @@ export function RecipeDetail({
     }
   };
 
+  const resetReviewForm = () => {
+    setNoteText('');
+    setReviewRating(0);
+    setHoverRating(0);
+    setWouldMakeAgain(null);
+    setCookedAt(getTodayLocalDate());
+    setNotePhotoPreview(null);
+  };
+
   const queueNoteOffline = async (trimmed: string) => {
     const now = new Date().toISOString();
     const tempNoteId = `offline-note-${Date.now()}`;
+    const ratingValue = reviewRating > 0 ? reviewRating : undefined;
+    const makeAgainValue = wouldMakeAgain === null ? undefined : wouldMakeAgain;
+    const cookedAtValue = cookedAt || undefined;
+
     let tempPhotoId = '';
     if (notePhotoPreview) {
       tempPhotoId = `offline-media-${Date.now()}`;
@@ -137,6 +173,9 @@ export function RecipeDetail({
       tempNoteId,
       recipeId: recipe.id,
       text: trimmed.slice(0, 2000),
+      rating: ratingValue,
+      wouldMakeAgain: makeAgainValue,
+      cookedAt: cookedAtValue,
       pendingPhoto: notePhotoPreview ? { kind: 'note', ...notePhotoPreview } : null,
       createdAt: now,
     });
@@ -145,19 +184,21 @@ export function RecipeDetail({
       recipeId: recipe.id,
       text: trimmed.slice(0, 2000),
       photoMediaId: tempPhotoId,
+      rating: ratingValue,
+      wouldMakeAgain: makeAgainValue,
+      cookedAt: cookedAtValue,
       authorId: currentMember.uid,
       authorName: currentMember.displayName,
       authorPhotoURL: currentMember.photoURL || '',
       createdAt: now,
     });
-    setNoteText('');
-    setNotePhotoPreview(null);
+    resetReviewForm();
   };
 
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = noteText.trim();
-    if (!trimmed) return;
+    if (!trimmed && reviewRating === 0) return;
     setSavingNote(true);
     setNoteError('');
     try {
@@ -193,22 +234,24 @@ export function RecipeDetail({
           recipeId: recipe.id,
           text: trimmed.slice(0, 2000),
           photoMediaId,
+          rating: reviewRating > 0 ? reviewRating : undefined,
+          wouldMakeAgain: wouldMakeAgain === null ? undefined : wouldMakeAgain,
+          cookedAt: cookedAt || undefined,
         }),
       });
       if (!noteRes.ok) {
         const errData = await noteRes.json().catch(() => ({}));
-        throw new Error(errData.error || 'Could not post cook note.');
+        throw new Error(errData.error || 'Could not post cook review.');
       }
 
-      setNoteText('');
-      setNotePhotoPreview(null);
+      resetReviewForm();
       await onRefresh();
     } catch (err) {
       if (err instanceof TypeError) {
         await queueNoteOffline(trimmed);
       } else {
         setNoteError(
-          err instanceof Error ? err.message : 'Could not save cook note. Please try again.'
+          err instanceof Error ? err.message : 'Could not save cook review. Please try again.'
         );
       }
     } finally {
@@ -323,6 +366,32 @@ export function RecipeDetail({
                   <span className="inline-flex items-center rounded-full bg-m3-primary-container px-3 py-1 text-m3-on-primary-container">
                     From {recipe.sourceName || 'Our Family'}
                   </span>
+                  {cookSummary.totalCooks > 0 && (
+                    <button
+                      type="button"
+                      onClick={scrollToReviews}
+                      className="no-print m3-btn inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 font-medium text-amber-900 ring-1 ring-amber-200/80 hover:bg-amber-100"
+                    >
+                      {cookSummary.averageRating !== null ? (
+                        <>
+                          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                          <span className="font-mono font-semibold">
+                            {cookSummary.averageRating.toFixed(1)}
+                          </span>
+                          <span className="text-amber-800/75">
+                            · Cooked {cookSummary.totalCooks}×
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Flame className="h-3.5 w-3.5 text-amber-600" />
+                          <span>
+                            Cooked {cookSummary.totalCooks}×
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  )}
                   {recipe.scanMediaIds.length > 0 && (
                     <button
                       type="button"
@@ -674,36 +743,246 @@ export function RecipeDetail({
         </div>
       </div>
 
-      {/* Clipped 3x5 Family Cook Notes Section */}
-      <section className="no-print mt-10">
-        <div className="mb-4 flex items-baseline justify-between">
+      {/* Clipped 3x5 Family Cook Reviews & Summary Section */}
+      <section id="cook-reviews" className="no-print mt-10 scroll-mt-24">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="text-xl font-semibold tracking-tight text-ink">
-              Kitchen Notes &amp; Tweaks{' '}
+              Cook Reviews &amp; Notes{' '}
               <span className="ml-1 inline-flex items-center rounded-full bg-m3-surface-container-high px-2.5 py-0.5 font-mono text-xs font-medium text-ink-muted">
-                {notes.length}
+                {cookSummary.totalCooks}
               </span>
             </h2>
             <p className="mt-0.5 text-sm text-ink-muted">
-              Jot down substitutions, oven notes, or attach a photo from when you made it.
+              Rate how it turned out, track how often you&apos;ve made it, and share notes or photos.
             </p>
           </div>
         </div>
 
-        {/* Add Note 3x5 Card */}
-        <form onSubmit={handleAddNote} className="index-card overflow-hidden">
-          <div className="index-card-header px-5 py-3">
-            <span className="text-xs font-semibold text-m3-primary">
-              New cook note · {currentMember.displayName}
-            </span>
+        {/* Per-Recipe Cook Totals & Rating Summary Card */}
+        {cookSummary.totalCooks > 0 && (
+          <div className="mb-5 rounded-[24px] border border-paper-border bg-white p-5 shadow-card">
+            <div className="grid gap-5 md:grid-cols-12 md:items-center">
+              {/* Left: Average Rating / Total Cooks Hero */}
+              <div className="flex items-center gap-4 md:col-span-4 md:border-r md:border-paper-border md:pr-5">
+                {cookSummary.averageRating !== null ? (
+                  <div>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="font-mono text-4xl font-bold tracking-tight text-ink">
+                        {cookSummary.averageRating.toFixed(1)}
+                      </span>
+                      <span className="text-xs font-medium text-ink-subtle">/ 5</span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-0.5">
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <Star
+                          key={i}
+                          className={`h-4 w-4 ${
+                            i < Math.round(cookSummary.averageRating!)
+                              ? 'fill-amber-400 text-amber-500'
+                              : 'text-paper-border'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      {cookSummary.ratedCount}{' '}
+                      {cookSummary.ratedCount === 1 ? 'rating' : 'ratings'} ·{' '}
+                      {cookSummary.totalCooks}{' '}
+                      {cookSummary.totalCooks === 1 ? 'cook' : 'cooks'}
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <span className="inline-flex items-center gap-1.5 font-mono text-3xl font-bold text-m3-primary">
+                      <Flame className="h-6 w-6" />
+                      {cookSummary.totalCooks}×
+                    </span>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      Logged {cookSummary.totalCooks === 1 ? 'once' : `${cookSummary.totalCooks} times`} · Not rated yet
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Middle: 5★ to 1★ Material 3 Distribution Bars */}
+              <div className="space-y-1.5 md:col-span-4">
+                {[5, 4, 3, 2, 1].map((star, idx) => {
+                  const count = cookSummary.ratingDistribution[idx];
+                  const pct =
+                    cookSummary.ratedCount > 0
+                      ? Math.round((count / cookSummary.ratedCount) * 100)
+                      : 0;
+                  return (
+                    <div key={star} className="flex items-center gap-2 text-xs">
+                      <span className="inline-flex w-8 shrink-0 items-center justify-end gap-0.5 font-mono font-medium text-ink-muted">
+                        {star}
+                        <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                      </span>
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-m3-surface-container">
+                        <div
+                          style={{ width: `${pct}%` }}
+                          className="h-full rounded-full bg-amber-400 transition-[width] duration-300 ease-m3"
+                        />
+                      </div>
+                      <span className="w-6 shrink-0 text-right font-mono text-[11px] text-ink-subtle">
+                        {count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Right: Cook Totals & Make-Again KPIs */}
+              <div className="grid grid-cols-2 gap-2.5 md:col-span-4">
+                <div className="rounded-2xl bg-m3-primary-container/55 px-3.5 py-2.5">
+                  <span className="block text-[11px] font-medium text-m3-on-primary-container/80">
+                    Times Cooked
+                  </span>
+                  <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-base font-bold text-m3-on-primary-container">
+                    <Flame className="h-4 w-4 text-m3-primary" />
+                    {cookSummary.totalCooks}×
+                  </span>
+                </div>
+                <div className="rounded-2xl bg-herb-soft/75 px-3.5 py-2.5">
+                  <span className="block text-[11px] font-medium text-herb">Make Again</span>
+                  <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-base font-bold text-herb">
+                    <ThumbsUp className="h-3.5 w-3.5" />
+                    {cookSummary.wouldMakeAgainPct !== null
+                      ? `${cookSummary.wouldMakeAgainPct}%`
+                      : '—'}
+                  </span>
+                </div>
+                {cookSummary.lastCookedAt && (
+                  <div className="col-span-2 rounded-2xl bg-m3-surface-container px-3.5 py-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+                      <Calendar className="h-3.5 w-3.5 text-m3-primary" />
+                      Last cooked <strong className="font-medium text-ink">{cookSummary.lastCookedAt}</strong>
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {cookSummary.cooksByMember.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-paper-border pt-3 text-xs">
+                <span className="font-medium text-ink-subtle">Cooked by:</span>
+                {cookSummary.cooksByMember.map((member) => (
+                  <span
+                    key={member.authorName}
+                    className="inline-flex items-center gap-1 rounded-full bg-m3-surface-container px-2.5 py-0.5 font-medium text-ink"
+                  >
+                    {member.authorName}
+                    <span className="font-mono text-[11px] text-m3-primary">{member.count}×</span>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
-          <div className="index-card-ruled-compact px-5 py-3">
+        )}
+
+        {/* Log a Cook & Review 3x5 Card */}
+        <form onSubmit={handleAddNote} className="index-card overflow-hidden">
+          <div className="index-card-header flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+            <span className="text-xs font-semibold text-m3-primary">
+              Log a cook &amp; review · {currentMember.displayName}
+            </span>
+            {reviewRating > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                {reviewRating}/5 · {RATING_LABELS[reviewRating]}
+              </span>
+            )}
+          </div>
+          <div className="index-card-ruled-compact px-5 py-4">
+            {/* Interactive Star Rating & Cook Verdict Row */}
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-paper-border bg-m3-surface-container-low/80 px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-ink-muted">Rate this cook:</span>
+                <div
+                  className="inline-flex items-center gap-0.5"
+                  onMouseLeave={() => setHoverRating(0)}
+                >
+                  {[1, 2, 3, 4, 5].map((star) => {
+                    const active = star <= (hoverRating || reviewRating);
+                    return (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setReviewRating(star === reviewRating ? 0 : star)}
+                        onMouseEnter={() => setHoverRating(star)}
+                        aria-label={`Rate ${star} out of 5 stars`}
+                        aria-pressed={reviewRating === star}
+                        className="m3-btn rounded-full p-1 hover:bg-amber-100/70"
+                      >
+                        <Star
+                          className={`h-5 w-5 transition-colors ${
+                            active
+                              ? 'animate-check-pop fill-amber-400 text-amber-500'
+                              : 'text-m3-outline-variant hover:text-amber-400'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+                {(hoverRating || reviewRating) > 0 && (
+                  <span className="text-xs font-medium text-amber-800">
+                    {RATING_LABELS[hoverRating || reviewRating]}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1">
+                  <span className="mr-1 text-xs text-ink-muted">Make again?</span>
+                  <button
+                    type="button"
+                    onClick={() => setWouldMakeAgain((v) => (v === true ? null : true))}
+                    aria-pressed={wouldMakeAgain === true}
+                    className={`m3-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
+                      wouldMakeAgain === true
+                        ? 'bg-herb text-white shadow-sm'
+                        : 'border border-m3-outline-variant bg-white text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    <ThumbsUp className="h-3 w-3" />
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWouldMakeAgain((v) => (v === false ? null : false))}
+                    aria-pressed={wouldMakeAgain === false}
+                    className={`m3-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
+                      wouldMakeAgain === false
+                        ? 'bg-m3-error-container text-m3-on-error-container'
+                        : 'border border-m3-outline-variant bg-white text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    <ThumbsDown className="h-3 w-3" />
+                    No
+                  </button>
+                </div>
+
+                <label className="inline-flex items-center gap-1.5 rounded-full border border-m3-outline-variant bg-white px-2.5 py-1 text-xs text-ink-muted">
+                  <Calendar className="h-3.5 w-3.5 text-m3-primary" />
+                  <span className="sr-only">Date cooked</span>
+                  <input
+                    type="date"
+                    value={cookedAt}
+                    onChange={(e) => setCookedAt(e.target.value)}
+                    className="bg-transparent font-mono text-xs text-ink focus:outline-none"
+                  />
+                </label>
+              </div>
+            </div>
+
             <textarea
               rows={2}
               maxLength={2000}
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
-              placeholder="e.g., Baked 3 minutes longer and added extra thyme—everyone loved it."
+              placeholder="How did it turn out? Jot down tweaks, oven timing, or substitutions (optional if you leave a star rating)…"
               className="w-full resize-none bg-transparent text-sm leading-[28px] text-ink placeholder:text-ink-subtle focus:outline-none"
             />
 
@@ -712,7 +991,7 @@ export function RecipeDetail({
                 <div className="card-photo-frame">
                   <img
                     src={notePhotoPreview.dataUrl}
-                    alt="Cook note preview"
+                    alt="Cook review preview"
                     className="h-24 w-32 rounded-[10px] object-cover"
                   />
                 </div>
@@ -747,21 +1026,21 @@ export function RecipeDetail({
 
               <button
                 type="submit"
-                disabled={savingNote || !noteText.trim()}
+                disabled={savingNote || (!noteText.trim() && reviewRating === 0)}
                 className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-m3-primary px-5 py-2 text-xs font-medium text-white shadow-card hover:bg-m3-primary-hover disabled:opacity-45"
               >
                 <MessageSquarePlus className="h-4 w-4" />
-                {savingNote ? 'Pinning…' : 'Pin Note Card'}
+                {savingNote ? 'Saving…' : 'Post Cook Review'}
               </button>
             </div>
           </div>
         </form>
 
-        {/* Existing Pinned Note Cards */}
+        {/* Existing Pinned Cook Review Cards */}
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           {notes.length === 0 ? (
             <p className="text-sm text-ink-subtle sm:col-span-2">
-              No cook notes pinned yet—leave a tip after making this dish.
+              No cooks logged yet—rate your cook or pin a tip after making this dish.
             </p>
           ) : (
             notes.map((note, idx) => (
@@ -770,28 +1049,76 @@ export function RecipeDetail({
                 style={{ animationDelay: `${Math.min(idx * 45, 270)}ms` }}
                 className="index-card animate-card-enter overflow-hidden"
               >
-                <div className="index-card-header flex items-center justify-between px-5 py-2.5">
-                  <div className="flex items-center gap-2 text-xs">
+                <div className="index-card-header flex items-center justify-between gap-2 px-5 py-2.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                     <span className="font-semibold text-ink">{note.authorName}</span>
-                    <span className="text-ink-subtle">
-                      · {new Date(note.createdAt).toLocaleDateString()}
-                    </span>
+                    <span className="text-ink-subtle">· {formatCookDate(note)}</span>
                   </div>
-                  {note.authorId === currentMember.uid && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteNote(note.id)}
-                      aria-label="Delete cook note"
-                      className="m3-btn rounded-full p-1.5 text-ink-subtle hover:bg-m3-error-container hover:text-m3-error"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {typeof note.rating === 'number' && note.rating >= 1 && (
+                      <span
+                        aria-label={`Rated ${note.rating} out of 5 stars`}
+                        className="inline-flex items-center gap-0.5"
+                      >
+                        {Array.from({ length: 5 }).map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`h-3.5 w-3.5 ${
+                              i < note.rating!
+                                ? 'fill-amber-400 text-amber-500'
+                                : 'text-paper-border'
+                            }`}
+                          />
+                        ))}
+                      </span>
+                    )}
+                    {note.authorId === currentMember.uid && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteNote(note.id)}
+                        aria-label="Delete cook review"
+                        className="m3-btn rounded-full p-1.5 text-ink-subtle hover:bg-m3-error-container hover:text-m3-error"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="index-card-ruled-compact px-5 py-3">
-                  <p className="whitespace-pre-wrap text-sm leading-[28px] text-ink">
-                    {note.text}
-                  </p>
+                  {typeof note.wouldMakeAgain === 'boolean' && (
+                    <div className="mb-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                          note.wouldMakeAgain
+                            ? 'bg-herb-soft text-herb'
+                            : 'bg-m3-surface-container-high text-ink-muted'
+                        }`}
+                      >
+                        {note.wouldMakeAgain ? (
+                          <>
+                            <ThumbsUp className="h-3 w-3" />
+                            Would make again
+                          </>
+                        ) : (
+                          <>
+                            <ThumbsDown className="h-3 w-3" />
+                            Needs tweaks
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  {note.text ? (
+                    <p className="whitespace-pre-wrap text-sm leading-[28px] text-ink">
+                      {note.text}
+                    </p>
+                  ) : (
+                    note.rating && (
+                      <p className="text-sm italic leading-[28px] text-ink-muted">
+                        Rated {note.rating}/5 — {RATING_LABELS[note.rating]}
+                      </p>
+                    )
+                  )}
                   {note.photoMediaId && (
                     <div className="card-photo-frame mt-3 inline-block max-w-xs">
                       <MediaImage
@@ -954,6 +1281,12 @@ export function RecipeDetail({
           onToggleIngredient={toggleIngredient}
           onToggleStep={toggleStep}
           onStartTimer={onStartTimer}
+          onRateCook={() => {
+            setCookModeOpen(false);
+            setTimeout(() => {
+              scrollToReviews();
+            }, 120);
+          }}
           onClose={() => setCookModeOpen(false)}
         />
       )}

@@ -9,6 +9,7 @@ import {
   Minus,
   Plus,
   Scale,
+  Star,
   Sun,
   Timer,
   X,
@@ -25,6 +26,7 @@ interface CookModeOverlayProps {
   onToggleIngredient: (index: number) => void;
   onToggleStep: (index: number) => void;
   onStartTimer: (seconds: number, label: string, recipeTitle: string) => void;
+  onRateCook?: () => void;
   onClose: () => void;
 }
 
@@ -36,6 +38,7 @@ export function CookModeOverlay({
   onToggleIngredient,
   onToggleStep,
   onStartTimer,
+  onRateCook,
   onClose,
 }: CookModeOverlayProps) {
   const [stepIndex, setStepIndex] = useState(0);
@@ -383,29 +386,42 @@ export function CookModeOverlay({
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (stepIndex < recipe.steps.length - 1) {
-              setStepIndex((i) => i + 1);
-            } else {
-              onClose();
-            }
-          }}
-          className="m3-btn inline-flex items-center gap-2 rounded-full bg-[#A8C7FA] px-6 py-3 text-sm font-semibold text-[#062E6F] shadow-card hover:bg-[#D3E3FD]"
-        >
-          {stepIndex < recipe.steps.length - 1 ? (
-            <>
-              Next Step
-              <ChevronRight className="h-5 w-5" />
-            </>
-          ) : (
-            <>
-              Finish Cooking
-              <Check className="h-5 w-5" />
-            </>
+        <div className="flex items-center gap-2">
+          {stepIndex === recipe.steps.length - 1 && onRateCook && (
+            <button
+              type="button"
+              onClick={onRateCook}
+              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-[#1F3760] px-4 py-3 text-sm font-medium text-[#D3E3FD] hover:bg-[#29497E]"
+            >
+              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+              <span className="hidden sm:inline">Rate Cook</span>
+              <span className="sm:hidden">Rate</span>
+            </button>
           )}
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (stepIndex < recipe.steps.length - 1) {
+                setStepIndex((i) => i + 1);
+              } else {
+                onClose();
+              }
+            }}
+            className="m3-btn inline-flex items-center gap-2 rounded-full bg-[#A8C7FA] px-6 py-3 text-sm font-semibold text-[#062E6F] shadow-card hover:bg-[#D3E3FD]"
+          >
+            {stepIndex < recipe.steps.length - 1 ? (
+              <>
+                Next Step
+                <ChevronRight className="h-5 w-5" />
+              </>
+            ) : (
+              <>
+                Finish Cooking
+                <Check className="h-5 w-5" />
+              </>
+            )}
+          </button>
+        </div>
       </footer>
     </div>
   );

@@ -120,11 +120,18 @@ export function exportCookbookMarkdown(
 
     const notes = cookNotes.filter((n) => n.recipeId === recipe.id);
     if (notes.length > 0) {
-      lines.push('### Family Cook Notes');
+      lines.push('### Family Cook Reviews & Notes');
       lines.push('');
       for (const note of notes) {
-        const date = new Date(note.createdAt).toLocaleDateString();
-        lines.push(`- **${note.authorName}** (${date}): ${note.text}`);
+        const date = note.cookedAt || new Date(note.createdAt).toLocaleDateString();
+        const stars = note.rating ? ` (${'★'.repeat(note.rating)}${'☆'.repeat(5 - note.rating)})` : '';
+        const again =
+          note.wouldMakeAgain === true
+            ? ' · Would make again'
+            : note.wouldMakeAgain === false
+              ? ' · Needs tweaks'
+              : '';
+        lines.push(`- **${note.authorName}**${stars} (${date}${again})${note.text ? `: ${note.text}` : ''}`);
       }
       lines.push('');
     }

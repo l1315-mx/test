@@ -60,6 +60,9 @@ export interface CookNote {
   id: string;
   recipeId: string;
   text: string;
+  rating?: number; // 1..5 stars
+  wouldMakeAgain?: boolean;
+  cookedAt?: string; // YYYY-MM-DD
   photoMediaId: string;
   authorId: string;
   authorName: string;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   BookOpen,
   Check,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   FileCode,
   FileImage,
   Filter,
+  Flame,
   Globe,
   LayoutGrid,
   List,
@@ -17,11 +19,13 @@ import {
   Plus,
   Search,
   Settings,
+  Star,
   Users,
   Utensils,
   WifiOff,
   X,
 } from 'lucide-react';
+import { getRecipeCookSummary, type RecipeCookSummary } from '@/lib/cook-stats';
 import {
   clearOfflineVault,
   listOfflineMutations,
@@ -39,6 +43,7 @@ import type {
   RecipeCollection,
 } from '@/lib/types';
 import { AuthGate } from './AuthGate';
+import { CookSummaryModal } from './CookSummaryModal';
 import { MediaImage } from './MediaImage';
 import { RecipeDetail } from './RecipeDetail';
 import { RecipeEditorModal, type EditorStartMode } from './RecipeEditorModal';
@@ -70,6 +75,7 @@ export function CookbookApp() {
     recipe: Recipe | null;
   }>({ open: false, mode: 'manual', recipe: null });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
 
   // Search, filters & layout view mode
   const [searchQuery, setSearchQuery] = useState('');
@@ -462,6 +468,25 @@ export function CookbookApp() {
     [cookNotes, selectedRecipeId]
   );
 
+  const recipeStatsMap = useMemo(() => {
+    const grouped = new Map<string, CookNote[]>();
+    for (const note of cookNotes) {
+      const list = grouped.get(note.recipeId) || [];
+      list.push(note);
+      grouped.set(note.recipeId, list);
+    }
+    const map = new Map<string, RecipeCookSummary>();
+    for (const [recipeId, list] of grouped.entries()) {
+      map.set(recipeId, getRecipeCookSummary(list));
+    }
+    return map;
+  }, [cookNotes]);
+
+  const totalFamilyCooks = useMemo(() => {
+    const recipeIds = new Set(recipes.map((r) => r.id));
+    return cookNotes.filter((n) => recipeIds.has(n.recipeId)).length;
+  }, [recipes, cookNotes]);
+
   const handleDeleteRecipe = async (recipe: Recipe) => {
     if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       setDataError('Deleting recipe cards requires an internet connection.');
@@ -553,6 +578,17 @@ export function CookbookApp() {
             </div>
           </button>
 
+          {/* Compact Mobile Cook Summary Button (keeps bottom nav strictly 3 items) */}
+          <button
+            type="button"
+            onClick={() => setSummaryOpen(true)}
+            aria-label="Open family cook totals and summaries"
+            className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-medium text-ink shadow-card hover:bg-m3-surface-container-high md:hidden"
+          >
+            <BarChart3 className="h-4 w-4 text-m3-primary" />
+            <span>{totalFamilyCooks > 0 ? `${totalFamilyCooks} cooks` : 'Summary'}</span>
+          </button>
+
           <div className="hidden items-center gap-2 md:flex">
             <button
               id="add-recipe-btn"
@@ -592,6 +628,21 @@ export function CookbookApp() {
             >
               <FileCode className="h-4 w-4 text-herb" />
               <span>HTML</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSummaryOpen(true)}
+              title="View family cook totals, ratings, and summaries"
+              className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-m3-secondary-container px-3.5 py-2 text-sm font-medium text-m3-on-secondary-container shadow-card hover:brightness-95"
+            >
+              <BarChart3 className="h-4 w-4" />
+              <span>Cook Summary</span>
+              {totalFamilyCooks > 0 && (
+                <span className="rounded-full bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-m3-on-secondary-container">
+                  {totalFamilyCooks}
+                </span>
+              )}
             </button>
 
             <div className="mx-0.5 h-6 w-px bg-m3-outline-variant/60" />
@@ -928,6 +979,7 @@ export function CookbookApp() {
                 {filteredRecipes.map((recipe, idx) => {
                   const totalMins = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
                   const isPendingLocal = recipe.id.startsWith('offline-recipe-');
+                  const stats = recipeStatsMap.get(recipe.id);
                   return (
                     <li
                       key={recipe.id}
@@ -983,7 +1035,22 @@ export function CookbookApp() {
                             )}
                           </div>
 
-                          <div className="mt-1 flex items-center gap-2 text-[11px] text-ink-muted sm:hidden">
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted sm:hidden">
+                            {stats && stats.totalCooks > 0 && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-mono font-semibold text-amber-800">
+                                {stats.averageRating !== null ? (
+                                  <>
+                                    <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-500" />
+                                    {stats.averageRating.toFixed(1)} · {stats.totalCooks}×
+                                  </>
+                                ) : (
+                                  <>
+                                    <Flame className="h-2.5 w-2.5 text-amber-600" />
+                                    {stats.totalCooks}×
+                                  </>
+                                )}
+                              </span>
+                            )}
                             {totalMins > 0 && (
                               <span className="inline-flex items-center gap-1 font-mono">
                                 <Clock className="h-3 w-3 text-m3-primary" />
@@ -998,6 +1065,24 @@ export function CookbookApp() {
                         </div>
 
                         <div className="hidden shrink-0 items-center gap-2 sm:flex">
+                          {stats && stats.totalCooks > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 font-mono text-xs font-semibold text-amber-900">
+                              {stats.averageRating !== null ? (
+                                <>
+                                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                                  {stats.averageRating.toFixed(1)}
+                                  <span className="font-normal text-amber-800/75">
+                                    ({stats.totalCooks}×)
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <Flame className="h-3.5 w-3.5 text-amber-600" />
+                                  {stats.totalCooks}×
+                                </>
+                              )}
+                            </span>
+                          )}
                           {totalMins > 0 && (
                             <span className="inline-flex items-center gap-1 rounded-lg bg-m3-surface-container px-2.5 py-1 font-mono text-xs text-ink">
                               <Clock className="h-3.5 w-3.5 text-m3-primary" />
@@ -1028,6 +1113,7 @@ export function CookbookApp() {
                 const cardNo = String(idx + 1).padStart(3, '0');
                 const topIngredients = (recipe.ingredientKeys || []).slice(0, 4);
                 const isPendingLocal = recipe.id.startsWith('offline-recipe-');
+                const stats = recipeStatsMap.get(recipe.id);
 
                 return (
                   <article
@@ -1084,6 +1170,21 @@ export function CookbookApp() {
                               <Users className="h-3 w-3 text-herb" />
                               {recipe.servings} {recipe.servingsLabel || 'serv.'}
                             </span>
+                            {stats && stats.totalCooks > 0 && (
+                              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900">
+                                {stats.averageRating !== null ? (
+                                  <>
+                                    <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                                    {stats.averageRating.toFixed(1)} · {stats.totalCooks}×
+                                  </>
+                                ) : (
+                                  <>
+                                    <Flame className="h-3 w-3 text-amber-600" />
+                                    {stats.totalCooks}×
+                                  </>
+                                )}
+                              </span>
+                            )}
                           </div>
 
                           {recipe.summary && (
@@ -1224,6 +1325,16 @@ export function CookbookApp() {
                 }
               : undefined
           }
+        />
+      )}
+
+      {summaryOpen && (
+        <CookSummaryModal
+          cookbookName={familyStatus.cookbookName}
+          recipes={recipes}
+          cookNotes={cookNotes}
+          onSelectRecipe={(id) => setSelectedRecipeId(id)}
+          onClose={() => setSummaryOpen(false)}
         />
       )}
 
