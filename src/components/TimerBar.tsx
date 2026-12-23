@@ -28,9 +28,10 @@ export function TimerBar({
       className="no-print fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] left-4 right-4 z-40 flex flex-col gap-2.5 md:bottom-24 md:left-auto md:right-6 md:w-80"
     >
       {timers.map((timer) => {
+        const elapsedSeconds = Math.max(0, timer.totalSeconds - timer.remainingSeconds);
         const pct =
           timer.totalSeconds > 0
-            ? Math.max(0, Math.min(100, (timer.remainingSeconds / timer.totalSeconds) * 100))
+            ? Math.max(0, Math.min(100, (elapsedSeconds / timer.totalSeconds) * 100))
             : 0;
         return (
           <div
