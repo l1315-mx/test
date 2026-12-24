@@ -6,7 +6,77 @@ import type { ImportedRecipeDraft } from '@/lib/types';
 
 const MAX_IMAGES = 6;
 const MAX_IMAGE_DATA_URL_LENGTH = 4_500_000; // ~3.3 MB base64 per image
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'] as const;
+const PREFERRED_GEMINI_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-flash-latest',
+  'gemini-3.5-flash',
+  'gemini-3.0-flash',
+  'gemini-2.5-flash',
+] as const;
+
+let cachedDiscoveredModel: { name: string; expiresAt: number } | null = null;
+
+async function discoverLatestGeminiFlashModel(apiKey: string): Promise<string | null> {
+  if (cachedDiscoveredModel && cachedDiscoveredModel.expiresAt > Date.now()) {
+    return cachedDiscoveredModel.name;
+  }
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`,
+      { signal: AbortSignal.timeout(15_000) }
+    );
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as {
+      models?: Array<{
+        name?: string;
+        supportedGenerationMethods?: string[];
+      }>;
+    };
+
+    const candidates = (data.models || [])
+      .filter(
+        (m) =>
+          typeof m.name === 'string' &&
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes('generateContent')
+      )
+      .map((m) => (m.name || '').replace(/^models\//, ''))
+      .filter((id) => /^gemini-/i.test(id) && !/embedding|imagen|veo|tts|audio|live|aqa/i.test(id));
+
+    if (candidates.length === 0) return null;
+
+    // Score flash models highest, preferring newest version numbers and stable (non-preview/exp) names
+    const scoreModel = (id: string): number => {
+      let score = 0;
+      if (/flash/i.test(id)) score += 1000;
+      if (/lite/i.test(id)) score -= 50;
+      if (/preview|exp|experimental/i.test(id)) score -= 25;
+      if (/latest/i.test(id)) score += 80;
+      const verMatch = id.match(/gemini-(\d+)(?:\.(\d+))?/i);
+      if (verMatch) {
+        const major = Number(verMatch[1]) || 0;
+        const minor = Number(verMatch[2]) || 0;
+        score += major * 100 + minor * 10;
+      }
+      return score;
+    };
+
+    candidates.sort((a, b) => scoreModel(b) - scoreModel(a));
+    const best = candidates[0];
+    if (best) {
+      cachedDiscoveredModel = {
+        name: best,
+        expiresAt: Date.now() + 60 * 60 * 1000, // 1 hour
+      };
+      return best;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 interface ExtractRequestBody {
   images?: Array<{
@@ -161,6 +231,93 @@ function buildRecipeExtractionPrompt(hasImages: boolean, rawText: string): strin
     .join('\n');
 }
 
+async function trySingleGeminiModel(
+  apiKey: string,
+  model: string,
+  parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }>
+): Promise<
+  | { ok: true; payload: GeminiExtractedPayload; model: string }
+  | { ok: false; retryableModelError: boolean; message: string }
+> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: 0.15,
+        responseMimeType: 'application/json',
+      },
+    }),
+    signal: AbortSignal.timeout(45_000),
+  });
+
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => ({}))) as {
+      error?: { message?: string; status?: string };
+    };
+    const msg = errBody?.error?.message || `HTTP ${res.status}`;
+    const isModelUnavailable =
+      res.status === 404 ||
+      res.status === 410 ||
+      res.status === 503 ||
+      /no longer available|not found|is not supported|deprecated/i.test(msg);
+
+    if (isModelUnavailable) {
+      return { ok: false, retryableModelError: true, message: msg };
+    }
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      return {
+        ok: false,
+        retryableModelError: false,
+        message: `Google Gemini rejected the API key or request (${msg}). Check your Gemini API key in Family Settings.`,
+      };
+    }
+    if (res.status === 429) {
+      return {
+        ok: false,
+        retryableModelError: false,
+        message:
+          'Google Gemini rate limit reached. Wait a moment and try again, or use On-Device ML.',
+      };
+    }
+    return {
+      ok: false,
+      retryableModelError: false,
+      message: `Google Gemini error: ${msg}`,
+    };
+  }
+
+  const data = (await res.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  };
+
+  const textOut =
+    data.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text || '')
+      .join('')
+      .trim() || '';
+
+  if (!textOut) {
+    return { ok: false, retryableModelError: true, message: 'Gemini returned an empty response.' };
+  }
+
+  const jsonText = textOut
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  try {
+    const payload = JSON.parse(jsonText) as GeminiExtractedPayload;
+    return { ok: true, payload, model };
+  } catch {
+    return { ok: false, retryableModelError: true, message: 'Gemini returned invalid JSON.' };
+  }
+}
+
 async function callGemini(
   apiKey: string,
   prompt: string,
@@ -180,76 +337,42 @@ async function callGemini(
     });
   }
 
+  const tried = new Set<string>();
+  const initialCandidates: string[] = [];
+  if (cachedDiscoveredModel && cachedDiscoveredModel.expiresAt > Date.now()) {
+    initialCandidates.push(cachedDiscoveredModel.name);
+  }
+  for (const m of PREFERRED_GEMINI_MODELS) {
+    if (!initialCandidates.includes(m)) initialCandidates.push(m);
+  }
+
   let lastError = 'Gemini request failed.';
 
-  for (const model of GEMINI_MODELS) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.15,
-          responseMimeType: 'application/json',
-        },
-      }),
-      signal: AbortSignal.timeout(45_000),
-    });
-
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({})) as {
-        error?: { message?: string; status?: string };
+  for (const model of initialCandidates) {
+    tried.add(model);
+    const result = await trySingleGeminiModel(apiKey, model, parts);
+    if (result.ok) {
+      cachedDiscoveredModel = {
+        name: result.model,
+        expiresAt: Date.now() + 60 * 60 * 1000,
       };
-      const msg = errBody?.error?.message || `HTTP ${res.status}`;
-      // If model not found or temporarily overloaded, try fallback model
-      if (res.status === 404 || res.status === 503) {
-        lastError = msg;
-        continue;
-      }
-      if (res.status === 400 || res.status === 401 || res.status === 403) {
-        throw new Error(
-          `Google Gemini rejected the API key or request (${msg}). Check your Gemini API key in Family Settings.`
-        );
-      }
-      if (res.status === 429) {
-        throw new Error(
-          'Google Gemini rate limit reached. Wait a moment and try again, or use On-Device ML.'
-        );
-      }
-      throw new Error(`Google Gemini error: ${msg}`);
+      return { payload: result.payload, model: result.model };
     }
-
-    const data = (await res.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-
-    const textOut =
-      data.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text || '')
-        .join('')
-        .trim() || '';
-
-    if (!textOut) {
-      lastError = 'Gemini returned an empty response.';
-      continue;
+    lastError = result.message;
+    if (!result.retryableModelError) {
+      throw new Error(result.message);
     }
+  }
 
-    // Strip accidental markdown code fences if any
-    const jsonText = textOut
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/i, '')
-      .trim();
-
-    try {
-      const payload = JSON.parse(jsonText) as GeminiExtractedPayload;
-      return { payload, model };
-    } catch {
-      lastError = 'Gemini returned invalid JSON.';
-      continue;
+  // Fallback: query the Gemini models list API to auto-discover the newest active Flash model
+  cachedDiscoveredModel = null;
+  const discovered = await discoverLatestGeminiFlashModel(apiKey);
+  if (discovered && !tried.has(discovered)) {
+    const result = await trySingleGeminiModel(apiKey, discovered, parts);
+    if (result.ok) {
+      return { payload: result.payload, model: result.model };
     }
+    lastError = result.message;
   }
 
   throw new Error(lastError);
