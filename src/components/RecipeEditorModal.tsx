@@ -1,17 +1,21 @@
 'use client';
 
-import { useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
+  Cpu,
   FileCode,
   FileImage,
   FolderOpen,
   Globe,
   Loader2,
+  Mic,
+  MicOff,
   PenLine,
   Plus,
   RotateCw,
+  Settings,
   Sparkles,
   Trash2,
   Upload,
@@ -28,7 +32,12 @@ import {
 } from '@/lib/html-folder-import';
 import { compressImageFile, type CompressedImage } from '@/lib/image-compress';
 import { extractIngredientKeys, parseIngredientsText } from '@/lib/ingredients';
-import { enqueueOfflineMutation } from '@/lib/offline-store';
+import {
+  parseFreeformRecipeCardText,
+  readRecipeCardsWithMl,
+  type MlCardReadProgress,
+} from '@/lib/ml-card-reader';
+import { enqueueOfflineMutation, getOfflineMedia } from '@/lib/offline-store';
 import { analyzeRecipeForTagsAndGroup, mergeSmartTags } from '@/lib/smart-tagging';
 import {
   detectSocialPlatform,
@@ -42,7 +51,7 @@ import type {
 } from '@/lib/types';
 import { MediaImage, primeMediaCache } from './MediaImage';
 
-export type EditorStartMode = 'manual' | 'scan' | 'url' | 'html' | 'social';
+export type EditorStartMode = 'manual' | 'ai' | 'scan' | 'url' | 'html' | 'social';
 
 interface BatchImportItemResult {
   fileName: string;
@@ -61,6 +70,8 @@ interface RecipeEditorModalProps {
   collections: RecipeCollection[];
   currentMember: FamilyMember;
   isOffline?: boolean;
+  aiConfigured?: boolean;
+  onOpenSettings?: () => void;
   onClose: () => void;
   onSaved: (recipeId: string) => Promise<void> | void;
   onOfflineSaved: (recipe: Recipe) => void;
@@ -81,6 +92,8 @@ export function RecipeEditorModal({
   collections,
   currentMember,
   isOffline = false,
+  aiConfigured = false,
+  onOpenSettings,
   onClose,
   onSaved,
   onOfflineSaved,
@@ -102,6 +115,33 @@ export function RecipeEditorModal({
   const [htmlSourceUrl, setHtmlSourceUrl] = useState('');
   const [importing, setImporting] = useState(false);
   const [importNotice, setImportNotice] = useState('');
+
+  // AI (Gemini) & On-Device ML recipe card input state
+  const [aiRawNotes, setAiRawNotes] = useState('');
+  const [aiSourceNote, setAiSourceNote] = useState('');
+  const [extractingEngine, setExtractingEngine] = useState<'gemini' | 'ml' | null>(null);
+  const [mlProgress, setMlProgress] = useState<MlCardReadProgress | null>(null);
+  const [ocrRawPreview, setOcrRawPreview] = useState('');
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const speechRecRef = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const w = window as unknown as {
+        SpeechRecognition?: unknown;
+        webkitSpeechRecognition?: unknown;
+      };
+      setVoiceSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    }
+    return () => {
+      try {
+        speechRecRef.current?.stop();
+      } catch {
+        // ignore cleanup errors
+      }
+    };
+  }, []);
 
   // HTML folder / multi-file batch import state
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -239,7 +279,11 @@ export function RecipeEditorModal({
 
   const hasScanWorkspace = activeTab === 'scan' && scans.length > 0;
 
-  const applyImportedDraft = (data: ImportedRecipeDraft, defaultMessage: string) => {
+  const applyImportedDraft = (
+    data: ImportedRecipeDraft,
+    defaultMessage: string,
+    options?: { keepScanWorkspace?: boolean }
+  ) => {
     if (data.title) setTitle(data.title);
     if (data.summary) setSummary(data.summary);
     if (data.sourceName) setSourceName(data.sourceName);
@@ -257,7 +301,7 @@ export function RecipeEditorModal({
       setHeroMediaId('');
     }
     setImportNotice(data.warning || defaultMessage);
-    setActiveTab('manual');
+    setActiveTab(options?.keepScanWorkspace ? 'scan' : 'manual');
   };
 
   const handleHeroUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -275,7 +319,10 @@ export function RecipeEditorModal({
     }
   };
 
-  const handleScanUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleScanUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    stayOnAiTab = false
+  ) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
     setError('');
@@ -292,12 +339,256 @@ export function RecipeEditorModal({
         if (prev.length === 0) setActiveScanIdx(0);
         return next;
       });
-      setActiveTab('scan');
+      if (!stayOnAiTab) {
+        setActiveTab('scan');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not process scan image.');
     } finally {
       e.target.value = '';
     }
+  };
+
+  const resolveScanImagesForExtraction = async (): Promise<
+    Array<{ dataUrl: string; mimeType: string; rotationDeg: number }>
+  > => {
+    const resolved: Array<{ dataUrl: string; mimeType: string; rotationDeg: number }> = [];
+    for (let i = 0; i < Math.min(scans.length, 6); i++) {
+      const scan = scans[i];
+      const rotationDeg = i === activeScanIdx ? scanRotation : 0;
+      if (scan.compressed?.dataUrl) {
+        resolved.push({
+          dataUrl: scan.compressed.dataUrl,
+          mimeType: scan.compressed.mimeType || 'image/jpeg',
+          rotationDeg,
+        });
+      } else if (scan.id) {
+        let dataUrl = (await getOfflineMedia(scan.id)) || '';
+        if (!dataUrl && !isOffline) {
+          const res = await fetch(`/api/media/${encodeURIComponent(scan.id)}`);
+          if (res.ok) {
+            const payload = (await res.json()) as { dataUrl?: string };
+            dataUrl = payload.dataUrl || '';
+          }
+        }
+        if (dataUrl) {
+          const mimeMatch = dataUrl.match(/^data:([^;]+);base64,/i);
+          resolved.push({
+            dataUrl,
+            mimeType: mimeMatch?.[1] || 'image/jpeg',
+            rotationDeg,
+          });
+        }
+      }
+    }
+    return resolved;
+  };
+
+  const runGeminiExtraction = async (options?: {
+    includeNotes?: boolean;
+    keepScanWorkspace?: boolean;
+  }) => {
+    const includeNotes = options?.includeNotes ?? false;
+    const rawText = includeNotes ? aiRawNotes.trim() : '';
+
+    if (scans.length === 0 && !rawText) {
+      setError('Upload a recipe card photo or type/dictate recipe notes first.');
+      return;
+    }
+    if (isOffline) {
+      setError('You are offline. Use On-Device ML instead—it works completely offline!');
+      return;
+    }
+
+    setError('');
+    setOcrRawPreview('');
+    setExtractingEngine('gemini');
+    setMlProgress({ percent: 25, status: 'Sending recipe card to Google Gemini…' });
+
+    try {
+      const images = scans.length > 0 ? await resolveScanImagesForExtraction() : [];
+      if (images.length === 0 && !rawText) {
+        setError('Could not load the recipe card photo for Gemini.');
+        return;
+      }
+
+      setMlProgress({ percent: 60, status: 'Gemini is reading your recipe card…' });
+
+      const res = await fetch('/api/recipes/ai-extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          images: images.map((img) => ({ dataUrl: img.dataUrl, mimeType: img.mimeType })),
+          rawText,
+          sourceNote: aiSourceNote.trim(),
+        }),
+      });
+      const data = (await res.json()) as {
+        draft?: ImportedRecipeDraft;
+        model?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.draft) {
+        setError(data.error || 'Gemini could not read this recipe card.');
+        return;
+      }
+
+      const keepScan = Boolean(options?.keepScanWorkspace ?? scans.length > 0);
+      applyImportedDraft(
+        data.draft,
+        `Transcribed with Google Gemini${data.model ? ` (${data.model})` : ''}. Review every line before saving.`,
+        { keepScanWorkspace: keepScan }
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Network error while contacting Google Gemini.'
+      );
+    } finally {
+      setExtractingEngine(null);
+      setMlProgress(null);
+    }
+  };
+
+  const runOnDeviceMlExtraction = async (options?: {
+    includeNotes?: boolean;
+    keepScanWorkspace?: boolean;
+  }) => {
+    const includeNotes = options?.includeNotes ?? false;
+    const rawText = includeNotes ? aiRawNotes.trim() : '';
+
+    if (scans.length === 0 && !rawText) {
+      setError('Upload a recipe card photo or type/dictate recipe notes first.');
+      return;
+    }
+
+    setError('');
+    setExtractingEngine('ml');
+    setMlProgress({ percent: 5, status: 'Preparing on-device ML reader…' });
+
+    try {
+      let combinedDraft: ImportedRecipeDraft;
+      let rawOcr = '';
+      let confidenceNote = '';
+
+      if (scans.length > 0) {
+        const images = await resolveScanImagesForExtraction();
+        if (images.length === 0) {
+          setError('Could not load the recipe card photo for on-device ML.');
+          return;
+        }
+        const result = await readRecipeCardsWithMl(images, (prog) => setMlProgress(prog));
+        rawOcr = result.rawText;
+        setOcrRawPreview(result.rawText);
+
+        if (rawText) {
+          combinedDraft = parseFreeformRecipeCardText(`${result.rawText}\n\n${rawText}`, {
+            sourceNote: aiSourceNote.trim() || 'Scanned Recipe Card',
+          });
+        } else {
+          combinedDraft = result.draft;
+          if (aiSourceNote.trim()) {
+            combinedDraft.sourceName = aiSourceNote.trim();
+          }
+        }
+        confidenceNote = ` (${result.confidence}% text confidence)`;
+      } else {
+        setMlProgress({ percent: 65, status: 'Structuring recipe card on device…' });
+        combinedDraft = parseFreeformRecipeCardText(rawText, {
+          sourceNote: aiSourceNote.trim(),
+        });
+      }
+
+      const keepScan = Boolean(options?.keepScanWorkspace ?? scans.length > 0);
+      applyImportedDraft(
+        combinedDraft,
+        rawOcr
+          ? `Read with On-Device ML${confidenceNote}. Check measurements against the scan before saving.`
+          : 'Structured with On-Device ML. Review and edit any line before saving.',
+        { keepScanWorkspace: keepScan }
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'On-device ML could not read this recipe card.'
+      );
+    } finally {
+      setExtractingEngine(null);
+      setMlProgress(null);
+    }
+  };
+
+  const toggleVoiceDictation = () => {
+    if (isListeningVoice) {
+      try {
+        speechRecRef.current?.stop();
+      } catch {
+        // ignore
+      }
+      setIsListeningVoice(false);
+      return;
+    }
+
+    const w = window as unknown as {
+      SpeechRecognition?: new () => {
+        continuous: boolean;
+        interimResults: boolean;
+        lang: string;
+        onresult: ((ev: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        continuous: boolean;
+        interimResults: boolean;
+        lang: string;
+        onresult: ((ev: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+
+    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setError('Voice dictation is not supported in this browser.');
+      return;
+    }
+
+    setError('');
+    const recognition = new SpeechRec();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = 'en-US';
+
+    recognition.onresult = (event) => {
+      let appended = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        if (res.isFinal && res[0]?.transcript) {
+          appended += `${res[0].transcript.trim()}\n`;
+        }
+      }
+      if (appended) {
+        setAiRawNotes((prev) => (prev ? `${prev.trimEnd()}\n${appended}` : appended));
+      }
+    };
+    recognition.onerror = () => {
+      setIsListeningVoice(false);
+    };
+    recognition.onend = () => {
+      setIsListeningVoice(false);
+    };
+
+    speechRecRef.current = recognition;
+    setIsListeningVoice(true);
+    recognition.start();
   };
 
   const handleUrlImport = async (e: React.FormEvent) => {
@@ -951,6 +1242,18 @@ export function RecipeEditorModal({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setActiveTab('ai')}
+                  className={`m3-connected-btn inline-flex shrink-0 items-center gap-1 px-3 py-1.5 sm:gap-1.5 sm:px-3.5 ${
+                    activeTab === 'ai'
+                      ? 'm3-connected-btn-active'
+                      : 'text-ink-muted hover:bg-m3-surface-container-high hover:text-ink'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  AI / ML
+                </button>
+                <button
+                  type="button"
                   onClick={() => setActiveTab('scan')}
                   className={`m3-connected-btn inline-flex shrink-0 items-center gap-1 px-3 py-1.5 sm:gap-1.5 sm:px-3.5 ${
                     activeTab === 'scan'
@@ -1010,6 +1313,273 @@ export function RecipeEditorModal({
             </button>
           </div>
         </header>
+
+        {/* AI (Google Gemini) & On-Device ML Recipe Card Input Panel */}
+        {activeTab === 'ai' && (
+          <div className="index-card-ruled animate-view-enter overflow-y-auto p-6 sm:p-8">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-xl font-semibold tracking-tight text-ink">
+                    AI &amp; ML Recipe Card Input
+                  </h3>
+                  {aiConfigured ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-2.5 py-0.5 text-[11px] font-semibold text-herb">
+                      <Sparkles className="h-3 w-3" />
+                      Google Gemini Ready
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-m3-secondary-container px-2.5 py-0.5 text-[11px] font-semibold text-m3-on-secondary-container">
+                      <Cpu className="h-3 w-3" />
+                      On-Device ML Ready
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-sm text-ink-muted">
+                  Snap or upload photos of a handwritten or printed 3×5 recipe card (front &amp;
+                  back), paste rough notes, or dictate by voice—and turn it into a structured card
+                  automatically.
+                </p>
+              </div>
+
+              {!aiConfigured && onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="m3-btn inline-flex items-center gap-1.5 rounded-full border border-m3-primary/30 bg-m3-primary-container/60 px-3.5 py-1.5 text-xs font-semibold text-m3-on-primary-container hover:bg-m3-primary-container"
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                  Connect Google Gemini Key
+                </button>
+              )}
+            </div>
+
+            {/* Step 1: Card Photos (Camera or Library) */}
+            <div className="mt-5 rounded-3xl border border-paper-border bg-white p-5 shadow-card">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wide text-m3-primary">
+                    1. Recipe Card Photos (Optional)
+                  </span>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    Upload up to 6 pages—original card photos stay attached to the recipe forever.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="m3-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-m3-primary px-4 py-2 text-xs font-semibold text-white shadow-card hover:bg-m3-primary-hover">
+                    <Camera className="h-3.5 w-3.5" />
+                    Take Photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={(e) => handleScanUpload(e, true)}
+                      className="hidden"
+                    />
+                  </label>
+                  <label className="m3-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-paper-border bg-m3-surface-container px-4 py-2 text-xs font-semibold text-ink hover:bg-m3-surface-container-high">
+                    <Upload className="h-3.5 w-3.5 text-m3-primary" />
+                    Choose Photo(s)
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => handleScanUpload(e, true)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {scans.length > 0 && (
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {scans.map((scan, idx) => (
+                    <div
+                      key={scan.id || `ai-scan-${idx}`}
+                      className="group relative h-24 w-32 overflow-hidden rounded-2xl border border-paper-border bg-m3-surface-container shadow-card"
+                    >
+                      {scan.compressed ? (
+                        <img
+                          src={scan.compressed.dataUrl}
+                          alt={`Card photo ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <MediaImage
+                          mediaId={scan.id}
+                          alt={`Card photo ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                      )}
+                      <span className="absolute bottom-1 left-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white">
+                        Page {idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setScans((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label={`Remove card photo ${idx + 1}`}
+                        className="absolute right-1 top-1 rounded-full bg-black/65 p-1 text-white hover:bg-m3-error"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Step 2: Optional Notes / Paste / Voice Dictation */}
+            <div className="mt-4 rounded-3xl border border-paper-border bg-white p-5 shadow-card">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="ai-raw-notes"
+                  className="text-xs font-bold uppercase tracking-wide text-m3-primary"
+                >
+                  2. Or Paste Rough Notes / Dictate by Voice
+                </label>
+                {voiceSupported && (
+                  <button
+                    type="button"
+                    onClick={toggleVoiceDictation}
+                    className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                      isListeningVoice
+                        ? 'bg-m3-error text-white shadow-card'
+                        : 'bg-m3-secondary-container text-m3-on-secondary-container hover:bg-m3-primary-container'
+                    }`}
+                  >
+                    {isListeningVoice ? (
+                      <>
+                        <MicOff className="h-3.5 w-3.5" />
+                        Stop Dictating
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="h-3.5 w-3.5" />
+                        Dictate Recipe
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+              <textarea
+                id="ai-raw-notes"
+                rows={4}
+                value={aiRawNotes}
+                onChange={(e) => setAiRawNotes(e.target.value)}
+                placeholder={`Paste a text message, scribbled notes, or dictate out loud:\n"Grandma's banana bread — 3 ripe bananas, 1/3 cup melted butter, 3/4 cup sugar, 1 egg, 1 tsp vanilla, 1 tsp baking soda, pinch of salt, 1 1/2 cups flour. Bake at 350 for 55 minutes..."`}
+                className="m3-input mt-2.5 w-full px-4 py-3 text-sm leading-relaxed text-ink placeholder:text-ink-subtle"
+              />
+              <div className="mt-3">
+                <label
+                  htmlFor="ai-source-note"
+                  className="mb-1 block text-xs font-semibold text-ink-muted"
+                >
+                  Source Note (optional — e.g. Grandma&apos;s recipe box, cookbook title)
+                </label>
+                <input
+                  id="ai-source-note"
+                  type="text"
+                  maxLength={100}
+                  value={aiSourceNote}
+                  onChange={(e) => setAiSourceNote(e.target.value)}
+                  placeholder="e.g., Grandma's 3×5 card box, Better Homes & Gardens"
+                  className="m3-input w-full px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                />
+              </div>
+            </div>
+
+            {/* Progress Bar */}
+            {mlProgress && (
+              <div className="mt-4 rounded-2xl border border-m3-primary/25 bg-m3-primary-container/40 p-4">
+                <div className="flex items-center justify-between text-xs font-semibold text-m3-on-primary-container">
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-m3-primary" />
+                    {mlProgress.status}
+                  </span>
+                  <span className="font-mono">{mlProgress.percent}%</span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/80">
+                  <div
+                    className="h-full rounded-full bg-m3-primary transition-[width] duration-300 ease-m3"
+                    style={{ width: `${Math.max(4, Math.min(100, mlProgress.percent))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-ink-subtle">
+                {aiConfigured
+                  ? 'Google Gemini excels at cursive handwriting & messy cards. On-Device ML works 100% offline.'
+                  : 'On-Device ML works immediately & offline. Connect a free Google Gemini key in Settings for cursive handwriting.'}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={
+                    extractingEngine !== null ||
+                    (scans.length === 0 && !aiRawNotes.trim())
+                  }
+                  onClick={() =>
+                    runOnDeviceMlExtraction({
+                      includeNotes: true,
+                      keepScanWorkspace: scans.length > 0,
+                    })
+                  }
+                  className={`m3-btn inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-xs font-semibold tracking-wide disabled:opacity-50 ${
+                    aiConfigured
+                      ? 'border border-paper-border bg-white text-ink shadow-card hover:bg-m3-surface-container-high'
+                      : 'bg-m3-primary text-white shadow-card hover:bg-m3-primary-hover'
+                  }`}
+                >
+                  {extractingEngine === 'ml' ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Cpu className="h-4 w-4" />
+                  )}
+                  Read with On-Device ML
+                </button>
+
+                <button
+                  type="button"
+                  disabled={
+                    extractingEngine !== null ||
+                    isOffline ||
+                    (scans.length === 0 && !aiRawNotes.trim())
+                  }
+                  onClick={() =>
+                    runGeminiExtraction({
+                      includeNotes: true,
+                      keepScanWorkspace: scans.length > 0,
+                    })
+                  }
+                  className={`m3-btn inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-xs font-semibold tracking-wide disabled:opacity-50 ${
+                    aiConfigured
+                      ? 'bg-m3-primary text-white shadow-card hover:bg-m3-primary-hover'
+                      : 'border border-m3-primary/40 bg-m3-primary-container/60 text-m3-on-primary-container hover:bg-m3-primary-container'
+                  }`}
+                >
+                  {extractingEngine === 'gemini' ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" />
+                  )}
+                  Read with Google Gemini
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <p role="alert" className="mt-3 text-sm font-medium text-m3-error">
+                {error}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* URL Import Panel */}
         {activeTab === 'url' && (
@@ -1591,27 +2161,41 @@ export function RecipeEditorModal({
         {/* Scan Upload Empty State */}
         {activeTab === 'scan' && scans.length === 0 && (
           <div className="animate-view-enter overflow-y-auto p-6 sm:p-10">
-            <div className="mx-auto max-w-lg rounded-2xl border-2 border-dashed border-paper-border bg-paper-card p-8 text-center">
-              <FileImage className="mx-auto h-10 w-10 text-herb" />
-              <h3 className="mt-3 font-serif text-xl font-medium text-ink">
-                Transcribe a handwritten card or cookbook page
+            <div className="mx-auto max-w-lg rounded-3xl border-2 border-dashed border-paper-border bg-white p-8 text-center shadow-card">
+              <FileImage className="mx-auto h-10 w-10 text-m3-primary" />
+              <h3 className="mt-3 text-xl font-semibold tracking-tight text-ink">
+                Scan a handwritten card or cookbook page
               </h3>
               <p className="mt-2 text-sm text-ink-muted">
-                Upload one or more photos of your recipe card. We&apos;ll display the scan
-                side-by-side with the recipe form so you can transcribe it cleanly while keeping the
+                Snap or upload one or more photos of your recipe card. We&apos;ll display the scan
+                side-by-side with the 3×5 card form—and you can auto-fill it with{' '}
+                <strong>Google Gemini AI</strong> or <strong>On-Device ML</strong> while keeping the
                 original scan attached forever.
               </p>
-              <label className="m3-btn mt-6 inline-flex cursor-pointer items-center gap-2 rounded-full bg-terracotta px-6 py-3 text-sm font-semibold text-white shadow-card hover:bg-terracotta-hover">
-                <Upload className="h-4 w-4" />
-                Choose Card Photo(s)
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={handleScanUpload}
-                  className="hidden"
-                />
-              </label>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                <label className="m3-btn inline-flex cursor-pointer items-center gap-2 rounded-full bg-m3-primary px-6 py-3 text-sm font-semibold text-white shadow-card hover:bg-m3-primary-hover">
+                  <Camera className="h-4 w-4" />
+                  Take Photo
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => handleScanUpload(e)}
+                    className="hidden"
+                  />
+                </label>
+                <label className="m3-btn inline-flex cursor-pointer items-center gap-2 rounded-full border border-paper-border bg-m3-surface-container px-6 py-3 text-sm font-semibold text-ink hover:bg-m3-surface-container-high">
+                  <Upload className="h-4 w-4 text-m3-primary" />
+                  Choose Card Photo(s)
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(e) => handleScanUpload(e)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
               {error && (
                 <p role="alert" className="mt-4 text-sm font-medium text-m3-error">
                   {error}
@@ -1669,11 +2253,92 @@ export function RecipeEditorModal({
                         type="file"
                         accept="image/*"
                         multiple
-                        onChange={handleScanUpload}
+                        onChange={(e) => handleScanUpload(e)}
                         className="hidden"
                       />
                     </label>
                   </div>
+                </div>
+
+                {/* Inline AI / ML Auto-Transcribe Bar */}
+                <div className="border-b border-white/10 bg-white/5 px-3.5 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={extractingEngine !== null || isOffline}
+                      onClick={() =>
+                        runGeminiExtraction({ includeNotes: false, keepScanWorkspace: true })
+                      }
+                      className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-semibold disabled:opacity-50 ${
+                        aiConfigured
+                          ? 'bg-m3-primary text-white shadow-card hover:bg-m3-primary-hover'
+                          : 'bg-white/15 text-white hover:bg-white/25'
+                      }`}
+                    >
+                      {extractingEngine === 'gemini' ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      Read with Gemini
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={extractingEngine !== null}
+                      onClick={() =>
+                        runOnDeviceMlExtraction({ includeNotes: false, keepScanWorkspace: true })
+                      }
+                      className={`m3-btn inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-semibold disabled:opacity-50 ${
+                        aiConfigured
+                          ? 'bg-white/10 text-slate-200 hover:bg-white/20'
+                          : 'bg-m3-primary text-white shadow-card hover:bg-m3-primary-hover'
+                      }`}
+                    >
+                      {extractingEngine === 'ml' ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Cpu className="h-3.5 w-3.5" />
+                      )}
+                      On-Device ML
+                    </button>
+
+                    {!aiConfigured && onOpenSettings && (
+                      <button
+                        type="button"
+                        onClick={onOpenSettings}
+                        className="ml-auto text-[11px] font-medium text-sky-300 underline hover:text-sky-200"
+                      >
+                        Add Gemini key
+                      </button>
+                    )}
+                  </div>
+
+                  {mlProgress && (
+                    <div className="mt-2">
+                      <div className="flex items-center justify-between text-[11px] text-slate-300">
+                        <span className="truncate">{mlProgress.status}</span>
+                        <span className="ml-2 font-mono">{mlProgress.percent}%</span>
+                      </div>
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                        <div
+                          className="h-full rounded-full bg-sky-400 transition-[width] duration-300"
+                          style={{ width: `${Math.max(4, Math.min(100, mlProgress.percent))}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {ocrRawPreview && !mlProgress && (
+                    <details className="mt-2 text-[11px] text-slate-300">
+                      <summary className="cursor-pointer font-medium text-sky-300 hover:text-sky-200">
+                        View raw ML text
+                      </summary>
+                      <pre className="mt-1.5 max-h-28 overflow-y-auto whitespace-pre-wrap rounded-lg bg-black/40 p-2 font-mono text-[10px] leading-relaxed text-slate-200">
+                        {ocrRawPreview}
+                      </pre>
+                    </details>
+                  )}
                 </div>
 
                 <div className="flex max-h-64 flex-1 items-center justify-center overflow-auto p-3 lg:max-h-none">

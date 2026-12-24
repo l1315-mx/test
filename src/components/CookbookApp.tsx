@@ -1121,6 +1121,16 @@ export function CookbookApp() {
             <div className="m3-connected-group" role="group" aria-label="Import recipes">
               <button
                 type="button"
+                onClick={() => setEditorState({ open: true, mode: 'ai', recipe: null })}
+                title="Read a recipe card with Google Gemini AI or On-Device ML"
+                className="m3-connected-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-m3-primary hover:bg-m3-primary-container/60"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-m3-primary" />
+                <span>AI / ML</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setEditorState({ open: true, mode: 'scan', recipe: null })}
                 title="Transcribe a handwritten recipe card scan"
                 className="m3-connected-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-m3-surface-container-high"
@@ -1767,6 +1777,11 @@ export function CookbookApp() {
           collections={collections}
           currentMember={currentMember}
           isOffline={isOffline}
+          aiConfigured={Boolean(familyStatus?.aiConfigured)}
+          onOpenSettings={() => {
+            setEditorState({ open: false, mode: 'manual', recipe: null });
+            setSettingsOpen(true);
+          }}
           onClose={() => setEditorState({ open: false, mode: 'manual', recipe: null })}
           onSaved={async (savedId) => {
             setEditorState({ open: false, mode: 'manual', recipe: null });

@@ -17,7 +17,8 @@
     "lucide-react": "^0.503.0",
     "next": "^15.3.1",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "0.0.2",

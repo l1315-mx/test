@@ -98,6 +98,12 @@ export function SettingsModal({
   const [prefetchProgress, setPrefetchProgress] = useState('');
   const [syncingNow, setSyncingNow] = useState(false);
 
+  // Gemini AI Recipe Card Reader settings
+  const [aiApiKey, setAiApiKey] = useState('');
+  const [savingAi, setSavingAi] = useState(false);
+  const [aiMessage, setAiMessage] = useState('');
+  const [aiError, setAiError] = useState('');
+
   useEffect(() => {
     let cancelled = false;
     countOfflineMedia()
@@ -170,6 +176,71 @@ export function SettingsModal({
       setSettingsError('Network error while saving settings.');
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleSaveAiConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAiError('');
+    setAiMessage('');
+    if (!aiApiKey.trim()) {
+      setAiError('Paste an API key to connect Cloud Vision AI.');
+      return;
+    }
+    setSavingAi(true);
+    try {
+      const res = await fetch('/api/family/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          aiProvider: 'gemini',
+          aiApiKey: aiApiKey.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAiError(data.error || 'Could not save Gemini settings.');
+        return;
+      }
+      onUpdatedStatus({
+        aiProvider: data.aiProvider,
+        aiConfigured: data.aiConfigured,
+        aiKeyHint: data.aiKeyHint,
+      });
+      setAiApiKey('');
+      setAiMessage('Google Gemini AI connected for the whole family!');
+    } catch {
+      setAiError('Network error while saving AI settings.');
+    } finally {
+      setSavingAi(false);
+    }
+  };
+
+  const handleClearAiConfig = async () => {
+    setAiError('');
+    setAiMessage('');
+    setSavingAi(true);
+    try {
+      const res = await fetch('/api/family/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clearAiKey: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAiError(data.error || 'Could not remove AI key.');
+        return;
+      }
+      onUpdatedStatus({
+        aiProvider: '',
+        aiConfigured: false,
+        aiKeyHint: '',
+      });
+      setAiMessage('Cloud AI key removed. On-device ML OCR remains active.');
+    } catch {
+      setAiError('Network error while removing AI key.');
+    } finally {
+      setSavingAi(false);
     }
   };
 
@@ -413,6 +484,90 @@ export function SettingsModal({
                   <span className="text-xs font-semibold text-herb">Saved!</span>
                 )}
               </div>
+            </form>
+          </section>
+
+          {/* AI & ML Recipe Card Reader */}
+          <section className="border-t border-paper-border pt-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-m3-primary">
+                <Sparkles className="h-4 w-4" />
+                Gemini AI &amp; On-Device ML Reader
+              </div>
+              {status.aiConfigured ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-herb-soft px-2.5 py-0.5 text-[11px] font-semibold text-herb">
+                  <Check className="h-3 w-3" />
+                  Google Gemini Connected
+                  {status.aiKeyHint ? ` (${status.aiKeyHint})` : ''}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-m3-secondary-container px-2.5 py-0.5 text-[11px] font-semibold text-m3-on-secondary-container">
+                  On-Device ML Active (Offline)
+                </span>
+              )}
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
+              Built-in <strong>On-Device ML</strong> reads printed recipe cards and cookbook pages
+              right on your device with no API key. Connect a free{' '}
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-m3-primary underline"
+              >
+                Google Gemini API key
+              </a>{' '}
+              below for high-accuracy reading of <strong>cursive handwritten 3×5 cards</strong>,
+              faded ink, and voice/pasted notes (stored securely on the server for your family).
+            </p>
+
+            <form onSubmit={handleSaveAiConfig} className="mt-3 space-y-2.5">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={aiApiKey}
+                  onChange={(e) => setAiApiKey(e.target.value)}
+                  placeholder={
+                    status.aiConfigured
+                      ? 'Paste a new Google Gemini API key to replace current key…'
+                      : 'Paste Google Gemini API key (AIza…)'
+                  }
+                  className="m3-input flex-1 px-3.5 py-2 font-mono text-xs text-ink placeholder:font-sans placeholder:text-ink-subtle"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={savingAi || isOffline || !aiApiKey.trim()}
+                  className="m3-btn inline-flex items-center gap-1.5 rounded-full bg-m3-primary px-5 py-2 text-xs font-semibold text-white shadow-card hover:bg-m3-primary-hover disabled:opacity-50"
+                >
+                  {savingAi ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  {status.aiConfigured ? 'Update Gemini Key' : 'Connect Google Gemini'}
+                </button>
+                {status.aiConfigured && (
+                  <button
+                    type="button"
+                    disabled={savingAi || isOffline}
+                    onClick={handleClearAiConfig}
+                    className="m3-btn rounded-full border border-paper-border bg-white px-4 py-2 text-xs font-semibold text-ink-muted hover:bg-m3-error-container hover:text-m3-error disabled:opacity-50"
+                  >
+                    Remove Key
+                  </button>
+                )}
+              </div>
+
+              {aiMessage && <p className="text-xs font-semibold text-herb">{aiMessage}</p>}
+              {aiError && (
+                <p role="alert" className="text-xs font-semibold text-m3-error">
+                  {aiError}
+                </p>
+              )}
             </form>
           </section>
 

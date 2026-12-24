@@ -15,6 +15,8 @@ export interface PasskeyInfo {
   lastUsedAt: string;
 }
 
+export type AiProvider = 'gemini' | 'openai' | '';
+
 export interface FamilyStatus {
   initialized: boolean;
   isMember: boolean;
@@ -23,6 +25,9 @@ export interface FamilyStatus {
   joinCode?: string;
   memberCount?: number;
   passkeys?: PasskeyInfo[];
+  aiProvider?: AiProvider;
+  aiConfigured?: boolean;
+  aiKeyHint?: string;
 }
 
 export interface Recipe {
